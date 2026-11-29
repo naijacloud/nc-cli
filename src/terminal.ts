@@ -140,3 +140,27 @@ export async function promptYesNo(
   if (answer === "n" || answer === "no") return false;
   return fallback;
 }
+
+/**
+ * The confirmation a billable or destructive change asks for (TGL-3188).
+ *
+ * `--yes` skips it. Without a terminal there is nobody to ask, so the change is
+ * refused rather than made — the same rule as `environments rm`: money spent or
+ * a standby deleted by a script that forgot a flag is not something to undo.
+ * `consequence` is shown before the question; returns false when the answer
+ * was no, after saying nothing changed.
+ */
+export async function confirmChange(options: {
+  yes: boolean;
+  consequence: string;
+  question: string;
+  /** The error without a terminal, naming the change. */
+  refusal: string;
+}): Promise<boolean> {
+  if (options.yes) return true;
+  if (!isInteractive()) throw new Error(`${options.refusal} Pass --yes to confirm.`);
+  write(`${options.consequence}\n`);
+  if (await promptYesNo(options.question, false)) return true;
+  write("Nothing changed.\n");
+  return false;
+}

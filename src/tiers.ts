@@ -132,6 +132,19 @@ export function formatMonthly(priceKobo: number, currency = "NGN"): string {
   return `${symbol}${amount}/month`;
 }
 
+/**
+ * `₦150,000` or `₦1,234.56`: kobo in, naira out, with kobo shown only when
+ * there are some — an hourly fee accrued so far rarely lands on a whole naira.
+ */
+export function formatNaira(kobo: number): string {
+  const naira = Math.round(kobo) / 100;
+  const whole = Number.isInteger(naira);
+  return `₦${naira.toLocaleString("en-NG", {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  })}`;
+}
+
 /** `512 MB · 0.5 vCPU`, plus disk for a database. */
 export function formatResources(row: ServiceTierPrice): string {
   const memory = row.memoryMb >= 1024 ? `${row.memoryMb / 1024} GB` : `${row.memoryMb} MB`;

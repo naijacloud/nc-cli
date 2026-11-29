@@ -84,6 +84,16 @@ const GROUPS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, st
     ],
   ],
   [
+    "Enterprise",
+    [
+      ["plan show|set", "A project's plan: Standard or Enterprise"],
+      ["addons ls|add|rm", "Nigerian Edge and image optimisation add-ons"],
+      ["failover status|on|off|set", "An environment's regional failover"],
+      ["failover switch|buckets", "Move regions; choose the buckets copied"],
+      ["buckets ls|project|edge", "A bucket's project and its Nigerian Edge"],
+    ],
+  ],
+  [
     "Argus",
     [
       ["argus sourcemaps upload", "Upload a build's source maps for a release"],
@@ -335,6 +345,44 @@ Argus options
   Each .map under <dir> is named after its file: dist/assets/app.js.map from
   dist is ~/assets/app.js, which matches https://your-site/assets/app.js. Use
   the same --release as the SDK, or Argus cannot match the maps to errors.
+
+Enterprise options
+  --project <name|id>          plan, addons: the project (required)
+  --env <project/environment>  failover: the environment (or a bare name with
+                               --project)
+  --service <name|id>          failover status/switch: one service's protection
+  --buckets <a,b>              failover on: the buckets to copy (default: every
+                               one of the project's buckets in its home region)
+  --auto / --no-auto           failover set: move by itself when the serving
+                               region is down or too slow
+  --slow-ms <500-60000>        failover set: p95 response time that is too slow
+  --slow-window <60-3600>      failover set: ...for this many seconds
+  --team <name|id>             buckets: the workspace (default: --project's, or
+                               your only one). ls --project lists only the
+                               buckets on that project
+  --region <key>               buckets: the bucket's region, when not the
+                               workspace default
+  --env <project/environment>  buckets: take the region from this environment's
+                               failover instead (home; edge: serving now)
+  --none                       buckets project: take the bucket off any project
+  --on / --off                 buckets edge: serve it through the Nigerian Edge
+  --images / --no-images       buckets edge: resize images at /_img/w=<width>/
+  --resize-cap <n>             buckets edge: most resizes a month (1000+)
+  --traffic-cap-gb <n>         buckets edge: most edge traffic a month (0: none)
+  --yes                        Skip the confirmation
+  --json                       Machine-readable result on stdout
+
+  Enterprise is ₦150,000 a month per project, taken from the wallet by the
+  hour, and includes regional failover, the Nigerian Edge and image
+  optimisation; on Standard the last two are add-ons. Only the workspace owner
+  can change a plan or add-ons. \`plan set\`, \`addons add|rm\`, \`failover
+  on|off\` and \`failover switch\` say what they cost or remove and ask first;
+  without a terminal they need --yes.
+
+  A bucket must be on the project (\`buckets project <bucket> <project>\`) for
+  the project's failover to copy it. \`failover buckets rm\` stops copying and
+  keeps both copies. \`buckets edge <bucket>\` shows the edge; with --on, --off
+  or a cap it changes it; \`buckets edge <bucket> purge\` clears its cache.
 
 Login options
   --email <email>              Email, instead of being prompted
@@ -596,6 +644,39 @@ const COMMANDS: Record<string, CommandSpec> = {
       "  One TypeScript or JavaScript file or folder, one HTTPS URL.",
     sections: ["Functions options"],
   },
+  plan: {
+    booleans: ["json", "yes"],
+    values: ["project"],
+    maxPositionals: 2,
+    synopsis:
+      "plan show | set <standard|enterprise>   --project <p>\n\n" +
+      "  Enterprise is ₦150,000 a month from the wallet, by the hour. Owner only.",
+    sections: ["Enterprise options"],
+  },
+  addons: {
+    booleans: ["json", "yes"],
+    values: ["project"],
+    maxPositionals: 2,
+    synopsis: "addons ls | add <nigerian-edge|image-optimisation> | rm <addon>   --project <p>",
+    sections: ["Enterprise options"],
+  },
+  failover: {
+    booleans: ["json", "yes", "auto", "no-auto"],
+    values: ["env", "project", "service", "buckets", "slow-ms", "slow-window"],
+    maxPositionals: 3,
+    synopsis:
+      "failover status | on [--buckets a,b] | off | set | buckets add|rm <bucket>   --env <project/environment>\n\n" +
+      "  status and switch take --service <s> instead, for one service's protection.",
+    sections: ["Enterprise options"],
+  },
+  buckets: {
+    booleans: ["json", "none", "on", "off", "images", "no-images"],
+    values: ["team", "project", "region", "env", "resize-cap", "traffic-cap-gb"],
+    maxPositionals: 3,
+    synopsis:
+      "buckets ls | project <bucket> <project|--none> | edge <bucket> [--on|--off] [options] | edge <bucket> purge",
+    sections: ["Enterprise options"],
+  },
   argus: {
     booleans: ["json", "dry-run"],
     values: ["release", "url-prefix", "environment", "commit", "url", "dsn"],
@@ -814,6 +895,17 @@ function count(flags: Map<string, string>, name: string): number | undefined {
   const parsed = Number(raw);
   if (!Number.isInteger(parsed) || parsed <= 0) {
     throw new Error(`--${name} must be a positive whole number, not '${raw}'.`);
+  }
+  return parsed;
+}
+
+/** A number flag that may be 0 or fractional (`--traffic-cap-gb 0`). */
+function amount(flags: Map<string, string>, name: string): number | undefined {
+  const raw = flags.get(name);
+  if (raw === undefined || raw === "") return undefined;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new Error(`--${name} must be a number, not '${raw}'.`);
   }
   return parsed;
 }
@@ -1326,6 +1418,148 @@ async function main(): Promise<void> {
           return;
         default:
           throw unknownSubcommand("domains", positionals[0], ["ls", "add", "verify", "rm"]);
+      }
+    }
+
+    case "plan": {
+      const { flags, positionals } = parsed;
+      const { planSet, planShow } = await import("./commands/plan.js");
+      const options = { project: value(flags, "project"), json: flags.has("json") };
+
+      switch (positionals[0]) {
+        case "show":
+          await planShow(options);
+          return;
+        case "set":
+          await planSet(
+            required(positionals[1], "A plan", "plan set enterprise --project <p>"),
+            { ...options, yes: flags.has("yes") },
+          );
+          return;
+        default:
+          throw unknownSubcommand("plan", positionals[0], ["show", "set"]);
+      }
+    }
+
+    case "addons": {
+      const { flags, positionals } = parsed;
+      const { addonsAdd, addonsList, addonsRemove } = await import("./commands/plan.js");
+      const options = { project: value(flags, "project"), json: flags.has("json"), yes: flags.has("yes") };
+
+      switch (positionals[0]) {
+        case "ls":
+        case "list":
+          await addonsList(options);
+          return;
+        case "add":
+          await addonsAdd(required(positionals[1], "An add-on", "addons add nigerian-edge --project <p>"), options);
+          return;
+        case "rm":
+        case "remove":
+          await addonsRemove(required(positionals[1], "An add-on", "addons rm nigerian-edge --project <p>"), options);
+          return;
+        default:
+          throw unknownSubcommand("addons", positionals[0], ["ls", "add", "rm"]);
+      }
+    }
+
+    case "failover": {
+      const { flags, positionals } = parsed;
+      const failover = await import("./commands/failover.js");
+      const options = { env: value(flags, "env"), project: value(flags, "project"), json: flags.has("json") };
+      const yes = flags.has("yes");
+
+      switch (positionals[0]) {
+        case "status":
+          await failover.failoverStatus({ ...options, service: value(flags, "service") });
+          return;
+        case "on":
+          await failover.failoverOn({ ...options, buckets: failover.parseBucketList(value(flags, "buckets")), yes });
+          return;
+        case "off":
+          await failover.failoverOff({ ...options, yes });
+          return;
+        case "set":
+          await failover.failoverSet({
+            ...options,
+            auto: tristate(flags, "auto"),
+            slowMs: count(flags, "slow-ms"),
+            slowWindow: count(flags, "slow-window"),
+          });
+          return;
+        case "switch":
+          await failover.failoverSwitch({ ...options, service: value(flags, "service"), yes });
+          return;
+        case "buckets": {
+          const example = "failover buckets add <bucket> --env <project>/<environment>";
+          switch (positionals[1]) {
+            case "add":
+              await failover.failoverBucketAdd(required(positionals[2], "A bucket", example), options);
+              return;
+            case "rm":
+            case "remove":
+              await failover.failoverBucketRemove(
+                required(positionals[2], "A bucket", "failover buckets rm <bucket> --env <project>/<environment>"),
+                options,
+              );
+              return;
+            default:
+              throw unknownSubcommand("failover buckets", positionals[1], ["add", "rm"]);
+          }
+        }
+        default:
+          throw unknownSubcommand("failover", positionals[0], ["status", "on", "off", "set", "switch", "buckets"]);
+      }
+    }
+
+    case "buckets": {
+      const { flags, positionals } = parsed;
+      const { bucketsEdge, bucketsEdgePurge, bucketsList, bucketsProject } = await import(
+        "./commands/buckets.js"
+      );
+      const options = {
+        team: value(flags, "team"),
+        project: value(flags, "project"),
+        region: value(flags, "region"),
+        env: value(flags, "env"),
+        json: flags.has("json"),
+      };
+
+      switch (positionals[0]) {
+        case "ls":
+        case "list":
+          await bucketsList(options);
+          return;
+        case "project":
+          await bucketsProject(
+            required(positionals[1], "A bucket", "buckets project <bucket> <project>"),
+            positionals[2],
+            { ...options, none: flags.has("none") },
+          );
+          return;
+        case "edge": {
+          const bucket = required(positionals[1], "A bucket", "buckets edge <bucket>");
+          if (positionals[2] === "purge") {
+            await bucketsEdgePurge(bucket, options);
+            return;
+          }
+          if (positionals[2] !== undefined) {
+            throw new UsageError(
+              `Unknown buckets edge action '${positionals[2]}'. Use purge, or flags to change the edge.`,
+            );
+          }
+          if (flags.has("on") && flags.has("off")) throw new UsageError("Pass --on or --off, not both.");
+          await bucketsEdge(bucket, {
+            ...options,
+            edge: flags.has("off") ? false : flags.has("on") ? true : undefined,
+            images: tristate(flags, "images"),
+            resizeCap: count(flags, "resize-cap"),
+            trafficCapGb: amount(flags, "traffic-cap-gb"),
+          });
+          return;
+        }
+        default:
+          throw unknownSubcommand("buckets", positionals[0], ["ls", "project", "edge"]);
       }
     }
 
