@@ -56,6 +56,12 @@ function isOn(failover: EnvironmentFailover): boolean {
   return failover.protection !== null && failover.protection.state !== "NOT_PROTECTED";
 }
 
+/** "Nigeria (af-west)": the name people know and the key `--region` takes. */
+function regionText(name: string | null, key: string | null): string {
+  if (!name) return key ?? "-";
+  return key ? `${name} (${key})` : name;
+}
+
 function lag(seconds: number | null): string {
   if (seconds === null) return "-";
   return seconds < 1 ? "under a second" : `${Math.round(seconds)}s`;
@@ -65,8 +71,12 @@ function lag(seconds: number | null): string {
 function protectionEntries(protection: ServiceFailover): DetailEntry[] {
   return [
     ["state", protection.step ? `${protection.state} (${protection.step})` : protection.state],
-    ["serving", protection.servingRegion + (protection.runningInStandby ? " (the standby region)" : "")],
-    ["standby", protection.standbyRegion],
+    [
+      "serving",
+      `${protection.servingRegion} (${protection.servingRegionKey})` +
+        (protection.runningInStandby ? ", the standby region" : ""),
+    ],
+    ["standby", `${protection.standbyRegion} (${protection.standbyRegionKey})`],
     ["standby lag", lag(protection.lagSeconds)],
     ["auto failover", protection.autoFailover ? "on" : "off"],
     ["too slow", `p95 over ${protection.slowThresholdMs} ms for ${protection.slowWindowSeconds}s`],
@@ -116,12 +126,12 @@ export async function failoverStatus(options: FailoverStatusOptions): Promise<vo
       "failover status --service <name|id>",
       { project: options.project, env: options.env },
     );
-    const protection = await getServiceFailover(serviceId);
+    const { protection, protected: isProtected } = await getServiceFailover(serviceId);
     if (options.json) {
-      printJson({ serviceId, protected: protection !== null, protection });
+      printJson({ serviceId, protected: isProtected, protection });
       return;
     }
-    if (!protection) {
+    if (!isProtected || !protection) {
       process.stdout.write("Not protected\n");
       write(`Turn failover on for its environment with \`${programName()} failover on --env <project>/<environment>\`.\n`);
       return;
@@ -142,7 +152,7 @@ export async function failoverStatus(options: FailoverStatusOptions): Promise<vo
   printDetail([
     ["failover", isOn(failover) ? "on" : "off"],
     ["plan", failover.entitled ? "Enterprise (includes failover)" : "Standard — failover needs Enterprise"],
-    ["regions", `${failover.homeRegion ?? "-"} → ${failover.standbyRegion ?? "-"}`],
+    ["regions", `${regionText(failover.homeRegion, failover.homeRegionKey)} → ${regionText(failover.standbyRegion, failover.standbyRegionKey)}`],
     ["database", failover.database?.name ?? "none"],
     ["apps", failover.apps.map((app) => app.name).join(", ") || "none"],
     ["standby cost", `${formatNaira(failover.standbyMonthlyKobo)}/month, billed as usage`],
@@ -215,7 +225,8 @@ export async function failoverOn(options: FailoverOnOptions): Promise<void> {
       `${unknown.join(", ")} ${unknown.length === 1 ? "is not one" : "are not"} of the project's buckets in ` +
         `${before.homeRegion ?? "its home region"}.` +
         (known.length > 0 ? ` It has: ${known.join(", ")}.` : " It has none.") +
-        ` Put a bucket on the project with \`${programName()} buckets project <bucket> <project>\`.`,
+        ` Put a bucket on the project with \`${programName()} buckets project <bucket> <project>` +
+        `${before.homeRegionKey ? ` --region ${before.homeRegionKey}` : ""}\`.`,
     );
   }
   const copies = options.buckets ?? known;
@@ -343,7 +354,7 @@ export async function failoverSwitch(options: FailoverSwitchOptions): Promise<vo
     "failover switch --service <name|id>",
     { project: options.project, env: options.env },
   );
-  const before = await getServiceFailover(serviceId);
+  const { protection: before } = await getServiceFailover(serviceId);
   if (!before) {
     throw new Error(
       "The service is not protected by failover. Turn it on for its environment with " +

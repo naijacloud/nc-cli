@@ -37,6 +37,18 @@ are described by their GitHub release notes.
   `set_bucket_project`, `get_bucket_edge`, `set_bucket_edge` and
   `purge_bucket_edge`. The ones that start a fee, delete a standby or move
   regions need `confirm: true`, and without it return the cost instead.
+  The bucket tools take `environmentId` to default the region from that
+  environment's failover; `list_buckets` returns each bucket's `projectId` and
+  filters on `projectId`.
+- `buckets ls` shows each bucket's project, and `--project` lists only that
+  project's buckets. `buckets` commands take `--env <project/environment>` to
+  default `--region` from its failover: the home region for `ls` and
+  `project`, the region serving now for `edge`.
+- `plan set standard` (and `set_project_plan` without `confirm`) warns that
+  the project's bucket edge addresses stop serving unless it has the Nigerian
+  Edge add-on, and that a failover already on keeps running but cannot be
+  turned on again once off.
+- `failover status` shows region keys (`af-west`) next to region names.
 
 ## [1.11.0] - 2026-11-28
 

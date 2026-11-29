@@ -788,11 +788,12 @@ naijacloud failover status --service api               # one service's protectio
 naijacloud failover switch --service api               # planned move, or back home
 naijacloud failover off --env shop/prod                # deletes the standby; bucket copies stay
 
-naijacloud buckets ls --project shop                   # the workspace's buckets (--region for another)
+naijacloud buckets ls --project shop                   # the buckets on the project (--region for another)
 naijacloud buckets project media shop                  # put it on the project's bill
 naijacloud buckets project media --none                # take it off
 naijacloud buckets edge media                          # show the bucket's Nigerian Edge
 naijacloud buckets edge media --on --images --traffic-cap-gb 500
+naijacloud buckets edge media --env shop/prod          # region = where failover serves it now
 naijacloud buckets edge media purge                    # clear the edge cache
 ```
 
@@ -804,12 +805,23 @@ by itself (down, or p95 over `--slow-ms` for `--slow-window` seconds); a planned
 `failover switch` is always possible and runs in the background — follow it
 with `failover status --service`.
 
+Moving back to Standard stops the fee at once, and the project's bucket edge
+addresses stop serving within minutes unless it has the Nigerian Edge add-on
+(their settings are kept). A failover that is already on keeps running, its
+standby billed as usage, but once off it cannot be turned on again on Standard.
+`plan set standard` says so before asking.
+
 `plan set`, `addons add|rm`, `failover on|off` and `failover switch` print what
 they cost or remove and ask first. Without a terminal they refuse unless given
 `--yes`, so a script cannot start a fee or delete a standby by accident. The
 buckets commands take `--team` for the workspace (default: `--project`'s, or
 your only one) and `--region` when the bucket is not in the workspace's default
-region. Every command takes `--json`.
+region. Instead of `--region`, `--env <project/environment>` takes it from that
+environment's failover: its home region for `ls` and `project` (failover copies
+home-region buckets), and the region serving now for `edge`. `buckets ls`
+shows which project each bucket is on; with `--project` it lists only that
+project's. `failover status` shows each region's key (`Nigeria (af-west)`) next
+to its name. Every command takes `--json`.
 
 ### The database console
 
@@ -1136,9 +1148,9 @@ All thirty-four tools, as the agent sees them:
 | `switch_failover_region` | `serviceId`, `confirm`                                    | Planned move or fail back; writes pause. Requires `confirm: true`.                                   |
 | `add_failover_bucket` | `environmentId`, `bucket`                                    | Copy one more of the project's buckets (bills as storage).                                           |
 | `remove_failover_bucket` | `environmentId`, `bucket`                                 | Stop copying; both copies kept.                                                                      |
-| `list_buckets`        | `workspaceId?` \| `projectId?`, `region?`                    | A workspace's buckets in one region. Read-only.                                                      |
+| `list_buckets`        | `workspaceId?` \| `projectId?`, `region?` \| `environmentId?` | A workspace's buckets in one region, each with its `projectId`; `projectId` filters to that project. Read-only. |
 | `set_bucket_project`  | `bucket`, `targetProjectId` (or null), `workspaceId?`, `region?` | Put a bucket on a project's bill, so its failover can copy it.                                   |
-| `get_bucket_edge`     | `bucket`, `workspaceId?` \| `projectId?`, `region?`          | The bucket's Nigerian Edge settings and this month's traffic. Read-only.                             |
+| `get_bucket_edge`     | `bucket`, `workspaceId?` \| `projectId?`, `region?` \| `environmentId?` | The bucket's Nigerian Edge settings and this month's traffic. Read-only.                             |
 | `set_bucket_edge`     | `bucket`, …, `edgeEnabled?`, `imagesEnabled?`, `resizeCap?`, `trafficCapGb?` | Edge and image optimisation on or off, caps.                                       |
 | `purge_bucket_edge`   | `bucket`, `workspaceId?` \| `projectId?`, `region?`          | Clears the edge cache.                                                                               |
 

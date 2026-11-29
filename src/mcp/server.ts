@@ -65,6 +65,7 @@ import {
 import type { BucketEdgeSettings, EnvTarget, FailoverSettings, ServiceEnvVar } from "../api/index.js";
 import { scopeForService } from "../commands/env.js";
 import { deployFunction } from "../commands/functions.js";
+import { DOWNGRADE_WARNING } from "../commands/plan.js";
 import { pickSource } from "../commands/services.js";
 import { getServiceRequests } from "../api/requests.js";
 import { appTierOrFree, formatNaira, parseTier } from "../tiers.js";
@@ -918,8 +919,33 @@ export function createServer(): McpServer {
       .optional()
       .describe("Workspace (team) id the bucket is in. Omit to use projectId's workspace, or your only one."),
     projectId: z.string().min(1).optional().describe("A project in the bucket's workspace, to find the workspace."),
-    region: z.string().min(1).optional().describe("The bucket's region (e.g. af-west), when not the workspace default."),
+    region: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("The bucket's region key (e.g. af-west). Omit for environmentId's failover region, else the workspace default."),
+    environmentId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "An environment whose failover sets the region when region is omitted: its home region " +
+          "(homeRegionKey) for listing and set_bucket_project, the region serving now for the edge tools.",
+      ),
   };
+
+  /** region, else the environment's failover region key, else the workspace default. */
+  async function regionFor(
+    region: string | undefined,
+    environmentId: string | undefined,
+    use: "home" | "serving",
+  ): Promise<string | undefined> {
+    if (region) return region;
+    if (!environmentId) return undefined;
+    const failover = await getEnvironmentFailover(environmentId);
+    const key = use === "serving" ? failover.protection?.servingRegionKey ?? failover.homeRegionKey : failover.homeRegionKey;
+    return key ?? undefined;
+  }
 
   const confirmField = (what: string) =>
     z.boolean().describe(`Must be true. Set it only after the user agreed to ${what}.`);
@@ -946,7 +972,9 @@ export function createServer(): McpServer {
       description:
         "Move a project to ENTERPRISE or STANDARD. ENTERPRISE costs ₦150,000 a month, taken from the " +
         "wallet by the hour from now (the wallet must hold at least a day of it), and turns on regional " +
-        "failover, the Nigerian Edge and image optimisation. STANDARD stops the fee at once and those " +
+        "failover, the Nigerian Edge and image optimisation. STANDARD stops the fee at once; the " +
+        "project's bucket edge addresses stop serving unless it has the Nigerian Edge add-on, and a " +
+        "failover already on keeps running (billed) but cannot be turned on again once off. Those " +
         "features with it. Workspace owner only. Billable: requires confirm=true; without it the call " +
         "returns the price and changes nothing.",
       inputSchema: {
@@ -965,7 +993,7 @@ export function createServer(): McpServer {
             `Refusing to move the project to ${plan} without confirm: true. It is on ${current.plan} now. ` +
               (plan === "ENTERPRISE"
                 ? `Enterprise costs ${option ? `${formatNaira(option.monthlyKobo)}/month` : "a monthly fee"} from the wallet, by the hour. `
-                : "Standard stops the Enterprise fee and its features at once. ") +
+                : `Standard stops the Enterprise fee at once. ${DOWNGRADE_WARNING} `) +
               "Confirm with the user, then call set_project_plan again with confirm: true.",
           );
         }
@@ -1073,8 +1101,7 @@ export function createServer(): McpServer {
     },
     async ({ serviceId }) =>
       await run(async () => {
-        const protection = await getServiceFailover(serviceId);
-        return ok({ serviceId, protected: protection !== null, protection });
+        return ok({ serviceId, ...(await getServiceFailover(serviceId)) });
       }),
   );
 
@@ -1235,18 +1262,24 @@ export function createServer(): McpServer {
     {
       title: "List buckets",
       description:
-        "A workspace's buckets in one region (the workspace default unless region is given): name, " +
-        "region, access (PRIVATE or PUBLIC_READ) and public URL. Read-only.",
+        "A workspace's buckets in one region (the workspace default unless region or environmentId " +
+        "says otherwise): name, region, access (PRIVATE or PUBLIC_READ), public URL and projectId (the " +
+        "project whose bill it is on, or null). With projectId, only that project's buckets. Read-only.",
       inputSchema: {
         workspaceId: bucketTarget.workspaceId,
-        projectId: bucketTarget.projectId,
+        projectId: z.string().min(1).optional().describe("Only the buckets on this project (also finds the workspace)."),
         region: bucketTarget.region,
+        environmentId: bucketTarget.environmentId,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ workspaceId, projectId, region }) =>
+    async ({ workspaceId, projectId, region, environmentId }) =>
       await run(async () => {
-        const buckets = await listBuckets(await workspaceFor(workspaceId, projectId), region);
+        const all = await listBuckets(
+          await workspaceFor(workspaceId, projectId),
+          await regionFor(region, environmentId, "home"),
+        );
+        const buckets = projectId ? all.filter((bucket) => bucket.projectId === projectId) : all;
         return ok({ count: buckets.length, buckets });
       }),
   );
@@ -1268,10 +1301,11 @@ export function createServer(): McpServer {
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ bucket, workspaceId, projectId, region, targetProjectId }) =>
+    async ({ bucket, workspaceId, projectId, region, environmentId, targetProjectId }) =>
       await run(async () => {
         const workspace = await workspaceFor(workspaceId, projectId ?? targetProjectId ?? undefined);
-        return ok({ ok: true, ...(await setBucketProject(workspace, bucket, targetProjectId, region)) });
+        const where = await regionFor(region, environmentId, "home");
+        return ok({ ok: true, ...(await setBucketProject(workspace, bucket, targetProjectId, where)) });
       }),
   );
 
@@ -1286,8 +1320,16 @@ export function createServer(): McpServer {
       inputSchema: bucketTarget,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ bucket, workspaceId, projectId, region }) =>
-      await run(async () => ok(await getBucketEdge(await workspaceFor(workspaceId, projectId), bucket, region))),
+    async ({ bucket, workspaceId, projectId, region, environmentId }) =>
+      await run(async () =>
+        ok(
+          await getBucketEdge(
+            await workspaceFor(workspaceId, projectId),
+            bucket,
+            await regionFor(region, environmentId, "serving"),
+          ),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -1307,7 +1349,7 @@ export function createServer(): McpServer {
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ bucket, workspaceId, projectId, region, edgeEnabled, imagesEnabled, resizeCap, trafficCapGb }) =>
+    async ({ bucket, workspaceId, projectId, region, environmentId, edgeEnabled, imagesEnabled, resizeCap, trafficCapGb }) =>
       await run(async () => {
         const settings: BucketEdgeSettings = {};
         if (edgeEnabled !== undefined) settings.edgeEnabled = edgeEnabled;
@@ -1318,7 +1360,8 @@ export function createServer(): McpServer {
           return fail("Nothing to change: pass edgeEnabled, imagesEnabled, resizeCap or trafficCapGb.");
         }
         const workspace = await workspaceFor(workspaceId, projectId);
-        return ok({ ok: true, edge: await setBucketEdge(workspace, bucket, settings, region) });
+        const where = await regionFor(region, environmentId, "serving");
+        return ok({ ok: true, edge: await setBucketEdge(workspace, bucket, settings, where) });
       }),
   );
 
@@ -1330,10 +1373,12 @@ export function createServer(): McpServer {
       inputSchema: bucketTarget,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ bucket, workspaceId, projectId, region }) =>
-      await run(async () =>
-        ok({ ok: true, edge: await purgeBucketEdge(await workspaceFor(workspaceId, projectId), bucket, region) }),
-      ),
+    async ({ bucket, workspaceId, projectId, region, environmentId }) =>
+      await run(async () => {
+        const workspace = await workspaceFor(workspaceId, projectId);
+        const where = await regionFor(region, environmentId, "serving");
+        return ok({ ok: true, edge: await purgeBucketEdge(workspace, bucket, where) });
+      }),
   );
 
   return server;

@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-import { fail, list, run } from "./rest-stub.mjs";
+import { list, run } from "./rest-stub.mjs";
 
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ENV = "33333333-3333-4333-8333-333333333333";
@@ -83,6 +83,9 @@ function protection(overrides = {}) {
     homeRegion: "Nigeria",
     servingRegion: "Nigeria",
     standbyRegion: "Europe",
+    homeRegionKey: "af-west",
+    servingRegionKey: "af-west",
+    standbyRegionKey: "eu-west",
     runningInStandby: false,
     lagSeconds: 0.4,
     autoFailover: true,
@@ -103,6 +106,8 @@ function failover(overrides = {}) {
     blockers: [],
     homeRegion: "Nigeria",
     standbyRegion: "Europe",
+    homeRegionKey: "af-west",
+    standbyRegionKey: "eu-west",
     database: { id: "db1", name: "shop-db", tier: "PRO" },
     apps: [{ id: SERVICE, name: "api", tier: "PRO" }],
     buckets: [
@@ -196,6 +201,20 @@ test("plan set to the plan it is already on sends nothing", async () => {
   assert.deepEqual(writes(result.sent), []);
 });
 
+test("plan set standard warns what stops besides the fee, before asking", async () => {
+  const { planSet } = await import("../build/commands/plan.js");
+  const result = await run(
+    [["GET", /\/plan$/, plan({ plan: "ENTERPRISE" })]],
+    () => planSet("standard", { project: PROJECT, json: false, yes: false }),
+  );
+  // No terminal: refused before the warning is printed, and nothing sent.
+  assert.match(result.error?.message ?? "", /Pass --yes/);
+  assert.deepEqual(writes(result.sent), []);
+  const { DOWNGRADE_WARNING } = await import("../build/commands/plan.js");
+  assert.match(DOWNGRADE_WARNING, /stop serving within minutes/);
+  assert.match(DOWNGRADE_WARNING, /cannot be turned on again/);
+});
+
 test("plan set by someone who is not the owner is refused before the prompt", async () => {
   const { planSet } = await import("../build/commands/plan.js");
   const result = await run(
@@ -252,6 +271,16 @@ test("addons rm deletes the add-on by its API name", async () => {
 /* -------------------------------------------------------------------------- */
 /* Failover                                                                   */
 /* -------------------------------------------------------------------------- */
+
+test("failover status shows each region's key next to its name", async () => {
+  const { failoverStatus } = await import("../build/commands/failover.js");
+  const result = await run(
+    [["GET", /\/failover$/, failover({ protection: protection() })]],
+    () => failoverStatus({ env: ENV, project: undefined, json: false, service: undefined }),
+  );
+  assert.equal(result.error, undefined);
+  assert.match(result.out, /Nigeria \(af-west\) → Europe \(eu-west\)/);
+});
 
 test("failover on without --yes and without a terminal is refused, and nothing is sent", async () => {
   const { failoverOn } = await import("../build/commands/failover.js");
@@ -359,7 +388,7 @@ test("failover buckets add and rm use the bucket routes", async () => {
 test("failover status --service of an unprotected service says so, not an error", async () => {
   const { failoverStatus } = await import("../build/commands/failover.js");
   const result = await run(
-    [["GET", /\/services\/[^/]+\/failover$/, fail(404, "NOT_FOUND", "This service is not protected.")]],
+    [["GET", /\/services\/[^/]+\/failover$/, { protected: false, protection: null }]],
     () => failoverStatus({ env: undefined, project: undefined, json: true, service: SERVICE }),
   );
   assert.equal(result.error, undefined);
@@ -369,7 +398,7 @@ test("failover status --service of an unprotected service says so, not an error"
 test("failover switch --yes starts the switch; without --yes it is refused", async () => {
   const { failoverSwitch } = await import("../build/commands/failover.js");
   const routes = [
-    ["GET", /\/services\/[^/]+\/failover$/, protection()],
+    ["GET", /\/services\/[^/]+\/failover$/, { protected: true, protection: protection() }],
     ["POST", /\/failover\/switch$/, { status: 202, body: protection({ state: "SWITCHING" }) }],
   ];
   const refused = await run(routes, () =>
@@ -406,6 +435,45 @@ test("buckets project puts the bucket on the project, in the project's workspace
   assert.equal(put.path, `/workspaces/${WORKSPACE}/buckets/media/project`);
   assert.deepEqual(put.body, { projectId: PROJECT });
   assert.deepEqual(put.query, { region: "af-west" });
+});
+
+test("buckets ls --project lists only that project's buckets, with the project named", async () => {
+  const { bucketsList } = await import("../build/commands/buckets.js");
+  const bucket = (name, projectId) => ({ name, projectId, region: "af-west", endpoint: "", publicBaseUrl: null, visibility: "PRIVATE", createdAt: null });
+  const result = await run(
+    [
+      workspaces,
+      ["GET", /^\/projects\/[^/]+$/, { id: PROJECT, workspaceId: WORKSPACE, name: "shop", createdAt: "", updatedAt: "" }],
+      ["GET", /^\/workspaces\/[^/]+\/projects$/, list([{ id: PROJECT, workspaceId: WORKSPACE, name: "shop", createdAt: "", updatedAt: "" }])],
+      ["GET", /\/buckets$/, list([bucket("media", PROJECT), bucket("scratch", null)])],
+    ],
+    () => bucketsList({ team: undefined, project: PROJECT, region: undefined, json: false }),
+  );
+  assert.equal(result.error, undefined);
+  assert.match(result.out, /media\s+shop/);
+  assert.doesNotMatch(result.out, /scratch/);
+});
+
+test("buckets edge --env takes the region serving now from the environment's failover", async () => {
+  const { bucketsEdge, bucketsProject } = await import("../build/commands/buckets.js");
+  const moved = failover({ protection: protection({ servingRegionKey: "eu-west", runningInStandby: true }) });
+  const routes = [
+    workspaces,
+    ["GET", /\/environments\/[^/]+\/failover$/, moved],
+    ["GET", /\/edge$/, edge()],
+    ["PUT", /\/project$/, { bucket: "media", projectId: null }],
+  ];
+  const base = { team: undefined, project: undefined, region: undefined, env: ENV, json: true };
+  const shown = await run(routes, () =>
+    bucketsEdge("media", { ...base, edge: undefined, images: undefined, resizeCap: undefined, trafficCapGb: undefined }),
+  );
+  assert.equal(shown.error, undefined);
+  assert.deepEqual(shown.sent.find((request) => /\/edge$/.test(request.path)).query, { region: "eu-west" });
+
+  // Putting a bucket on a project uses the home region, where failover copies from.
+  const put = await run(routes, () => bucketsProject("media", undefined, { ...base, none: true }));
+  assert.equal(put.error, undefined);
+  assert.deepEqual(writes(put.sent)[0].query, { region: "af-west" });
 });
 
 test("buckets project --none sends projectId: null", async () => {
@@ -486,6 +554,29 @@ test("MCP set_project_plan without confirm returns the price and changes nothing
   assert.deepEqual(writes(sent), []);
 });
 
+test("MCP set_project_plan to STANDARD without confirm carries the downgrade warning", async () => {
+  const { result, sent } = await callTool(
+    [["GET", /\/plan$/, plan({ plan: "ENTERPRISE" })]],
+    "set_project_plan",
+    { projectId: PROJECT, plan: "STANDARD", confirm: false },
+  );
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /stop serving within minutes/);
+  assert.deepEqual(writes(sent), []);
+});
+
+test("MCP get_bucket_edge defaults the region from environmentId's failover", async () => {
+  const { sent } = await callTool(
+    [
+      ["GET", /\/environments\/[^/]+\/failover$/, failover({ protection: protection({ servingRegionKey: "eu-west" }) })],
+      ["GET", /\/edge$/, edge()],
+    ],
+    "get_bucket_edge",
+    { bucket: "media", workspaceId: WORKSPACE, environmentId: ENV },
+  );
+  assert.deepEqual(sent.find((request) => /\/edge$/.test(request.path)).query, { region: "eu-west" });
+});
+
 test("MCP turn_on_failover with confirm posts the buckets", async () => {
   const { result, sent } = await callTool(
     [["POST", /\/failover$/, { status: 201, body: failover({ protection: protection({ state: "SETTING_UP" }) }) }]],
@@ -498,7 +589,7 @@ test("MCP turn_on_failover with confirm posts the buckets", async () => {
 
 test("MCP get_service_failover reports an unprotected service as protected: false", async () => {
   const { result } = await callTool(
-    [["GET", /\/failover$/, fail(404, "NOT_FOUND", "Not protected.")]],
+    [["GET", /\/failover$/, { protected: false, protection: null }]],
     "get_service_failover",
     { serviceId: SERVICE },
   );

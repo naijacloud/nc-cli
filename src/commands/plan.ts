@@ -51,6 +51,16 @@ function featureList(features: readonly string[]): string {
   return features.map((feature) => feature.toLowerCase().replace(/_/g, " ")).join(", ");
 }
 
+/**
+ * What a move from Enterprise to Standard does beyond stopping the fee, as the
+ * API documents it. Shared with the MCP tool so an agent is told the same.
+ */
+export const DOWNGRADE_WARNING =
+  "Nigerian Edge addresses of the project's buckets stop serving within minutes unless the " +
+  "project has the Nigerian Edge add-on (their settings are kept for a later upgrade). A regional " +
+  "failover that is already on keeps running, its standby billed as usage, but once turned off it " +
+  "cannot be turned on again on Standard.";
+
 /** `standard`/`enterprise`, in any case. */
 export function parsePlan(raw: string): ProjectPlanName {
   const wanted = raw.trim().toUpperCase();
@@ -132,7 +142,8 @@ export async function planSet(raw: string, options: PlanSetOptions): Promise<voi
       : `${planLabel(before)}'s fee stops now` +
         (leaving && leaving.features.length > 0
           ? `, and with it: ${featureList(leaving.features)}.`
-          : ".");
+          : ".") +
+        `\n${DOWNGRADE_WARNING}`;
 
   const confirmed = await confirmChange({
     yes: options.yes,

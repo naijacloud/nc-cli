@@ -358,9 +358,12 @@ Enterprise options
   --slow-ms <500-60000>        failover set: p95 response time that is too slow
   --slow-window <60-3600>      failover set: ...for this many seconds
   --team <name|id>             buckets: the workspace (default: --project's, or
-                               your only one)
+                               your only one). ls --project lists only the
+                               buckets on that project
   --region <key>               buckets: the bucket's region, when not the
                                workspace default
+  --env <project/environment>  buckets: take the region from this environment's
+                               failover instead (home; edge: serving now)
   --none                       buckets project: take the bucket off any project
   --on / --off                 buckets edge: serve it through the Nigerian Edge
   --images / --no-images       buckets edge: resize images at /_img/w=<width>/
@@ -668,7 +671,7 @@ const COMMANDS: Record<string, CommandSpec> = {
   },
   buckets: {
     booleans: ["json", "none", "on", "off", "images", "no-images"],
-    values: ["team", "project", "region", "resize-cap", "traffic-cap-gb"],
+    values: ["team", "project", "region", "env", "resize-cap", "traffic-cap-gb"],
     maxPositionals: 3,
     synopsis:
       "buckets ls | project <bucket> <project|--none> | edge <bucket> [--on|--off] [options] | edge <bucket> purge",
@@ -1518,6 +1521,7 @@ async function main(): Promise<void> {
         team: value(flags, "team"),
         project: value(flags, "project"),
         region: value(flags, "region"),
+        env: value(flags, "env"),
         json: flags.has("json"),
       };
 

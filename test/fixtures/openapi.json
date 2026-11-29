@@ -1234,7 +1234,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -2545,7 +2545,7 @@
         ]
       },
       "put": {
-        "description": "ENTERPRISE is ₦150,000 a month, taken from the wallet by the hour from now; the wallet must hold at least a day of it. STANDARD stops the fee at once. Requires OWNER.",
+        "description": "ENTERPRISE is ₦150,000 a month, taken from the wallet by the hour from now; the wallet must hold at least a day of it. STANDARD stops the fee at once, and then: Nigerian Edge addresses of the project's buckets stop serving within minutes unless the project has the Nigerian Edge add-on (their settings are kept for a later upgrade); a regional failover that is already on keeps running, its standby billed as usage, but cannot be turned on again once off. Requires OWNER.",
         "operationId": "ProjectPlans_set",
         "parameters": [
           {
@@ -4341,7 +4341,7 @@
     },
     "/v1/services/{serviceId}/failover": {
       "get": {
-        "description": "The serving and standby regions, how far behind the standby is, its moves (newest first) and the buckets copied. 404 when the service is not protected.",
+        "description": "Whether a standby protects it and, when one does, the serving and standby regions, how far behind the standby is, its moves (newest first) and the buckets copied. An unprotected service is `protected: false`; a missing one is a 404.",
         "operationId": "Failover_service",
         "parameters": [
           {
@@ -4359,7 +4359,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/V1ServiceFailover"
+                  "$ref": "#/components/schemas/V1ServiceFailoverStatus"
                 }
               }
             }
@@ -6011,6 +6011,7 @@
             "name": "region",
             "required": false,
             "in": "query",
+            "description": "The bucket's region; the workspace default when omitted.",
             "schema": {
               "type": "string"
             }
@@ -6072,6 +6073,7 @@
             "name": "region",
             "required": false,
             "in": "query",
+            "description": "The bucket's region; the workspace default when omitted.",
             "schema": {
               "type": "string"
             }
@@ -6145,6 +6147,7 @@
             "name": "region",
             "required": false,
             "in": "query",
+            "description": "The bucket's region; the workspace default when omitted.",
             "schema": {
               "type": "string"
             }
@@ -11028,6 +11031,17 @@
             "nullable": true,
             "example": "Europe"
           },
+          "homeRegionKey": {
+            "type": "string",
+            "nullable": true,
+            "example": "af-west",
+            "description": "homeRegion as a region key (what ?region= takes)."
+          },
+          "standbyRegionKey": {
+            "type": "string",
+            "nullable": true,
+            "example": "eu-west"
+          },
           "database": {
             "nullable": true,
             "type": "object",
@@ -11071,6 +11085,8 @@
           "blockers",
           "homeRegion",
           "standbyRegion",
+          "homeRegionKey",
+          "standbyRegionKey",
           "database",
           "apps",
           "buckets",
@@ -13796,6 +13812,21 @@
             "example": "Nigeria",
             "description": "The standby region now."
           },
+          "homeRegionKey": {
+            "type": "string",
+            "example": "af-west",
+            "description": "homeRegion as a region key (what ?region= takes)."
+          },
+          "servingRegionKey": {
+            "type": "string",
+            "example": "eu-west",
+            "description": "servingRegion as a key."
+          },
+          "standbyRegionKey": {
+            "type": "string",
+            "example": "af-west",
+            "description": "standbyRegion as a key."
+          },
           "runningInStandby": {
             "type": "boolean",
             "description": "True while running in the standby region."
@@ -13847,6 +13878,9 @@
           "homeRegion",
           "servingRegion",
           "standbyRegion",
+          "homeRegionKey",
+          "servingRegionKey",
+          "standbyRegionKey",
           "runningInStandby",
           "lagSeconds",
           "autoFailover",
@@ -13856,6 +13890,28 @@
           "lastFailoverAt",
           "history",
           "buckets"
+        ]
+      },
+      "V1ServiceFailoverStatus": {
+        "type": "object",
+        "properties": {
+          "protected": {
+            "type": "boolean",
+            "description": "True when a standby in another region protects the service. A missing service is still a 404."
+          },
+          "protection": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V1ServiceFailover"
+              }
+            ]
+          }
+        },
+        "required": [
+          "protected",
+          "protection"
         ]
       },
       "V1ServiceList": {
@@ -14137,6 +14193,7 @@
           },
           "trafficCapGb": {
             "type": "number",
+            "minimum": 0,
             "description": "Most edge traffic per calendar month, in GB. 0 removes it."
           }
         }
@@ -14324,6 +14381,12 @@
           "name": {
             "type": "string"
           },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The project whose bill the bucket is on (and whose regional failover can copy it), or null."
+          },
           "publicBaseUrl": {
             "type": "string",
             "nullable": true
@@ -14344,6 +14407,7 @@
           "createdAt",
           "endpoint",
           "name",
+          "projectId",
           "publicBaseUrl",
           "region",
           "visibility"

@@ -9,7 +9,7 @@
  * documents, so there is nothing to map.
  */
 
-import { NaijaCloudError, authed, authedList } from "./transport.js";
+import { authed, authedList } from "./transport.js";
 import { seg } from "./v1.js";
 
 /* -------------------------------------------------------------------------- */
@@ -132,9 +132,13 @@ export interface FailoverBucket {
 export interface ServiceFailover {
   state: FailoverState;
   step: string | null;
+  /** Display names ("Nigeria"); the *Key fields are what `?region=` takes ("af-west"). */
   homeRegion: string;
   servingRegion: string;
   standbyRegion: string;
+  homeRegionKey: string;
+  servingRegionKey: string;
+  standbyRegionKey: string;
   runningInStandby: boolean;
   lagSeconds: number | null;
   autoFailover: boolean;
@@ -160,6 +164,9 @@ export interface EnvironmentFailover {
   blockers: string[];
   homeRegion: string | null;
   standbyRegion: string | null;
+  /** The region keys `?region=` takes, e.g. af-west. */
+  homeRegionKey: string | null;
+  standbyRegionKey: string | null;
   database: EnvironmentFailoverService | null;
   apps: EnvironmentFailoverService[];
   /** The project's buckets in the home region, and whether each is copied. */
@@ -231,20 +238,14 @@ export async function removeFailoverBucket(
   );
 }
 
-/**
- * A service's protection, or null when it is not protected — which the API
- * answers with a 404 in its error envelope. A 404 with no envelope is a route
- * this API does not have, and stays an error.
- */
-export async function getServiceFailover(serviceId: string): Promise<ServiceFailover | null> {
-  try {
-    return await authed<ServiceFailover>("GET", `/services/${seg(serviceId)}/failover`);
-  } catch (error) {
-    if (error instanceof NaijaCloudError && error.statusCode === 404 && error.code !== "API_MISMATCH") {
-      return null;
-    }
-    throw error;
-  }
+export interface ServiceFailoverStatus {
+  protected: boolean;
+  protection: ServiceFailover | null;
+}
+
+/** A service's protection; `protected: false` when it has none (404 is a missing service). */
+export async function getServiceFailover(serviceId: string): Promise<ServiceFailoverStatus> {
+  return await authed<ServiceFailoverStatus>("GET", `/services/${seg(serviceId)}/failover`);
 }
 
 /**
@@ -265,6 +266,8 @@ export interface StorageBucket {
   region: string;
   endpoint: string;
   publicBaseUrl: string | null;
+  /** The project whose bill it is on (and whose failover can copy it). */
+  projectId: string | null;
   visibility: "PRIVATE" | "PUBLIC_READ" | null;
   createdAt: string | null;
 }

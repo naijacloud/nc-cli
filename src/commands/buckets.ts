@@ -11,14 +11,20 @@
  * The workspace is `--team`, else the workspace of `--project` (or of the
  * project named by `buckets project`), else the only one this account has.
  * `--region` picks the bucket's region when it is not the workspace default.
+ * Without it, `--env <project/environment>` takes the region from that
+ * environment's failover: its home region for listing and for putting a bucket
+ * on the project (failover copies home-region buckets), and the region serving
+ * now for the edge, which reads the copy that is live.
  */
 
 import process from "node:process";
 
 import {
   getBucketEdge,
+  getEnvironmentFailover,
   getProjectWorkspaceId,
   listBuckets,
+  listProjects,
   purgeBucketEdge,
   setBucketEdge,
   setBucketProject,
@@ -28,13 +34,30 @@ import { formatWhen, printDetail, printJson, printTable } from "../output.js";
 import { programName } from "../program-name.js";
 import { write } from "../terminal.js";
 import { resolveTeam } from "./projects.js";
-import { resolveProjectId } from "./resolve.js";
+import { looksLikeId, resolveEnvironmentId, resolveProjectId } from "./resolve.js";
 
 export interface BucketsOptions {
   team: string | undefined;
   project: string | undefined;
   region: string | undefined;
+  /** `project/environment` (or a bare name with `project`) whose failover sets the default region. */
+  env?: string | undefined;
   json: boolean;
+}
+
+/**
+ * `--region`, else the region the environment's failover reports — home or
+ * serving now — else undefined, which is the workspace default.
+ */
+async function regionFor(options: BucketsOptions, use: "home" | "serving"): Promise<string | undefined> {
+  if (options.region) return options.region;
+  const env = options.env?.trim();
+  if (!env) return undefined;
+  const qualified =
+    options.project && !looksLikeId(env) && !env.includes("/") ? `${options.project}/${env}` : env;
+  const failover = await getEnvironmentFailover(await resolveEnvironmentId(qualified));
+  const key = use === "serving" ? failover.protection?.servingRegionKey ?? failover.homeRegionKey : failover.homeRegionKey;
+  return key ?? undefined;
 }
 
 /** The workspace the bucket is in. */
@@ -64,23 +87,39 @@ function formatBytes(bytes: number): string {
 
 export async function bucketsList(options: BucketsOptions): Promise<void> {
   const workspaceId = await resolveWorkspaceId(options);
-  const buckets = await listBuckets(workspaceId, options.region);
+  const region = await regionFor(options, "home");
+  const onProject = options.project !== undefined ? await resolveProjectId(options.project) : undefined;
+  const all = await listBuckets(workspaceId, region);
+  const buckets = onProject === undefined ? all : all.filter((bucket) => bucket.projectId === onProject);
 
   if (options.json) {
     printJson({ count: buckets.length, buckets });
     return;
   }
+  // Project names for the PROJECT column; ids if they cannot be read.
+  const names = new Map<string, string>();
+  if (buckets.some((bucket) => bucket.projectId)) {
+    try {
+      for (const project of await listProjects()) names.set(project.id, project.name);
+    } catch {
+      // The id still says which project it is.
+    }
+  }
   printTable(
     buckets,
     [
       { header: "NAME", value: (bucket) => bucket.name },
+      { header: "PROJECT", value: (bucket) => (bucket.projectId ? names.get(bucket.projectId) ?? bucket.projectId : null) },
       { header: "REGION", value: (bucket) => bucket.region },
       { header: "ACCESS", value: (bucket) => (bucket.visibility === "PUBLIC_READ" ? "public" : "private") },
       { header: "PUBLIC URL", value: (bucket) => bucket.publicBaseUrl },
       { header: "CREATED", value: (bucket) => formatWhen(bucket.createdAt) },
     ],
-    `No buckets${options.region ? ` in ${options.region}` : " in the workspace's default region"}. ` +
-      "Another region may have some: pass --region.",
+    `No buckets${onProject !== undefined ? " on the project" : ""}` +
+      `${region ? ` in ${region}` : " in the workspace's default region"}. ` +
+      (onProject !== undefined
+        ? `Put one on it with \`${programName()} buckets project <bucket> <project>\`, or pass --region.`
+        : "Another region may have some: pass --region."),
   );
 }
 
@@ -121,7 +160,7 @@ export async function bucketsProject(
     workspaceId = await resolveWorkspaceId(options);
   }
 
-  const result = await setBucketProject(workspaceId, bucket, projectId, options.region);
+  const result = await setBucketProject(workspaceId, bucket, projectId, await regionFor(options, "home"));
   if (options.json) {
     printJson({ ok: true, ...result });
     return;
@@ -183,10 +222,11 @@ export async function bucketsEdge(bucket: string, options: BucketsEdgeOptions): 
   }
 
   const workspaceId = await resolveWorkspaceId(options);
+  const region = await regionFor(options, "serving");
   const changing = Object.keys(settings).length > 0;
   const edge = changing
-    ? await setBucketEdge(workspaceId, bucket, settings, options.region)
-    : await getBucketEdge(workspaceId, bucket, options.region);
+    ? await setBucketEdge(workspaceId, bucket, settings, region)
+    : await getBucketEdge(workspaceId, bucket, region);
 
   if (options.json) {
     printJson(changing ? { ok: true, edge } : edge);
@@ -197,7 +237,7 @@ export async function bucketsEdge(bucket: string, options: BucketsEdgeOptions): 
 
 export async function bucketsEdgePurge(bucket: string, options: BucketsOptions): Promise<void> {
   const workspaceId = await resolveWorkspaceId(options);
-  const edge = await purgeBucketEdge(workspaceId, bucket, options.region);
+  const edge = await purgeBucketEdge(workspaceId, bucket, await regionFor(options, "serving"));
   if (options.json) {
     printJson({ ok: true, edge });
     return;
