@@ -7,6 +7,8 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-11-30
+
 ### Added
 
 - Enterprise projects from the CLI (TGL-3188). Needs an API with the
