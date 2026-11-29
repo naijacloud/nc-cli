@@ -1165,6 +1165,331 @@
         ]
       }
     },
+    "/v1/environments/{environmentId}/failover": {
+      "get": {
+        "description": "Whether it can be turned on (and why not), the database, apps and buckets it would copy, what the standby costs a month, and its protection when on.",
+        "operationId": "Failover_get",
+        "parameters": [
+          {
+            "name": "environmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1EnvironmentFailover"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "An environment's regional failover",
+        "tags": [
+          "Regional failover"
+        ]
+      },
+      "post": {
+        "description": "A standby of its Postgres database and of every app in the other region, and copies of the project's buckets, set up in the background. Needs the project's Enterprise plan; the standby bills as usage. Requires ADMIN.",
+        "operationId": "Failover_protect",
+        "parameters": [
+          {
+            "name": "environmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1ProtectEnvironmentBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1EnvironmentFailover"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn on regional failover for an environment",
+        "tags": [
+          "Regional failover"
+        ]
+      },
+      "patch": {
+        "description": "Automatic failover on or off, and the response time and duration that count as too slow. Omitted fields keep their value. Requires ADMIN.",
+        "operationId": "Failover_update",
+        "parameters": [
+          {
+            "name": "environmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1UpdateEnvironmentFailoverBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1EnvironmentFailover"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change when an environment fails over by itself",
+        "tags": [
+          "Regional failover"
+        ]
+      },
+      "delete": {
+        "description": "Copying stops and the standby database and apps are deleted. Bucket copies stay. Refused while it runs from the standby region. Requires ADMIN.",
+        "operationId": "Failover_turnOff",
+        "parameters": [
+          {
+            "name": "environmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn off an environment's regional failover",
+        "tags": [
+          "Regional failover"
+        ]
+      }
+    },
+    "/v1/environments/{environmentId}/failover/buckets": {
+      "post": {
+        "description": "For an environment with failover on. The bucket must be on the project (PUT /v1/workspaces/{workspaceId}/buckets/{bucket}/project). The copy keeps the bucket's access — a private bucket stays private, with no edge address — and always follows the region serving. Requires ADMIN.",
+        "operationId": "Failover_addBucket",
+        "parameters": [
+          {
+            "name": "environmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1FailoverBucketBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1EnvironmentFailover"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Copy one more bucket to the standby region",
+        "tags": [
+          "Regional failover"
+        ]
+      }
+    },
+    "/v1/environments/{environmentId}/failover/buckets/{bucket}": {
+      "delete": {
+        "description": "Both copies stay; nothing is deleted. Refused while the environment runs from its standby region. Requires ADMIN.",
+        "operationId": "Failover_removeBucket",
+        "parameters": [
+          {
+            "name": "environmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1EnvironmentFailover"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop copying a bucket to the standby region",
+        "tags": [
+          "Regional failover"
+        ]
+      }
+    },
     "/v1/environments/{environmentId}/services": {
       "get": {
         "operationId": "Services_list",
@@ -1812,6 +2137,172 @@
         ]
       }
     },
+    "/v1/projects/{projectId}/addons": {
+      "get": {
+        "description": "Nigerian Edge and image optimisation, with prices, which are on, and this month’s fee. Enterprise includes them all.",
+        "operationId": "ProjectPlans_addons",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ProjectAddons"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A project's add-ons",
+        "tags": [
+          "Project plans"
+        ]
+      },
+      "post": {
+        "description": "The Nigerian Edge add-on is ₦30,000 a month from the wallet by the hour (the wallet must hold a day of it); image optimisation has no monthly fee. Requires OWNER.",
+        "operationId": "ProjectPlans_add",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1AddProjectAddonBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ProjectAddons"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add an add-on to a project on Standard",
+        "tags": [
+          "Project plans"
+        ]
+      }
+    },
+    "/v1/projects/{projectId}/addons/{addon}": {
+      "delete": {
+        "description": "Its fee stops at once and its feature switches off. `addon` is NIGERIAN_EDGE or IMAGE_OPTIMISATION. Requires OWNER.",
+        "operationId": "ProjectPlans_remove",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "addon",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ProjectAddons"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove an add-on from a project",
+        "tags": [
+          "Project plans"
+        ]
+      }
+    },
     "/v1/projects/{projectId}/environments": {
       "post": {
         "operationId": "Environments_create",
@@ -2004,6 +2495,108 @@
         "summary": "List a project environment's functions by name",
         "tags": [
           "Functions"
+        ]
+      }
+    },
+    "/v1/projects/{projectId}/plan": {
+      "get": {
+        "description": "Standard or Enterprise, the price, whether Enterprise is paused for an empty wallet, and the fee so far this month.",
+        "operationId": "ProjectPlans_get",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ProjectPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A project's plan",
+        "tags": [
+          "Project plans"
+        ]
+      },
+      "put": {
+        "description": "ENTERPRISE is ₦150,000 a month, taken from the wallet by the hour from now; the wallet must hold at least a day of it. STANDARD stops the fee at once. Requires OWNER.",
+        "operationId": "ProjectPlans_set",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1SetProjectPlanBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ProjectPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a project's plan",
+        "tags": [
+          "Project plans"
         ]
       }
     },
@@ -3467,6 +4060,108 @@
         ]
       }
     },
+    "/v1/services/{serviceId}/edge-protection": {
+      "get": {
+        "description": "Rate limit, in-flight cap, bot rules and under attack. Everything is off until switched on.",
+        "operationId": "EdgeProtection_get",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1EdgeProtection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A web service's edge protection",
+        "tags": [
+          "Edge protection"
+        ]
+      },
+      "patch": {
+        "description": "Omitted fields keep their value. Applies at the edge within seconds, with no redeploy. CUSTOM limits and pathPrefixes are for paid services.",
+        "operationId": "EdgeProtection_update",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1UpdateEdgeProtectionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1EdgeProtection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a web service's edge protection",
+        "tags": [
+          "Edge protection"
+        ]
+      }
+    },
     "/v1/services/{serviceId}/env-vars": {
       "get": {
         "description": "Values are blanked for a read-only role. Linked values come from a sibling database.",
@@ -3644,6 +4339,109 @@
         ]
       }
     },
+    "/v1/services/{serviceId}/failover": {
+      "get": {
+        "description": "The serving and standby regions, how far behind the standby is, its moves (newest first) and the buckets copied. 404 when the service is not protected.",
+        "operationId": "Failover_service",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ServiceFailover"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A service's regional failover protection",
+        "tags": [
+          "Regional failover"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/failover/switch": {
+      "post": {
+        "description": "Writes pause while the standby catches up, then it takes over. Runs in the background: poll GET /v1/services/{serviceId}/failover. Requires ADMIN.",
+        "operationId": "Failover_switch",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ServiceFailover"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move to the standby region, or back home, with no data lost",
+        "tags": [
+          "Regional failover"
+        ]
+      }
+    },
     "/v1/services/{serviceId}/metrics": {
       "get": {
         "operationId": "Metrics_series",
@@ -3695,6 +4493,56 @@
         "summary": "A service's resource time series",
         "tags": [
           "Metrics"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/pooler": {
+      "put": {
+        "description": "Paid Postgres only. On starts PgBouncer (transaction mode) on the private network; its URL is `poolerUrl` in the connection details and DATABASE_POOLER_URL on the database. Off stops it and removes that variable.",
+        "operationId": "Services_setPooler",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1PoolerBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Switch a database's connection pooler on or off",
+        "tags": [
+          "Services"
         ]
       }
     },
@@ -3811,6 +4659,113 @@
         "summary": "Turn pull-request previews on or off",
         "tags": [
           "Previews"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/requests": {
+      "get": {
+        "description": "Every request the platform routed to the service, any status: did a webhook or a call reach the app, and what did it answer. Kept 14 days.",
+        "operationId": "Observability_list",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/MetricRange"
+            }
+          },
+          {
+            "name": "path",
+            "required": false,
+            "in": "query",
+            "description": "A route exactly, e.g. /orders/:id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pathPrefix",
+            "required": false,
+            "in": "query",
+            "description": "Paths starting with this, e.g. /api/v1/webhooks",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+                "HEAD",
+                "OPTIONS"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ObsStatusClass"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1–200, default 50",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1RequestList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A web service's recent requests, newest first",
+        "tags": [
+          "Observability"
         ]
       }
     },
@@ -5031,6 +5986,203 @@
         ]
       }
     },
+    "/v1/workspaces/{workspaceId}/buckets/{bucket}/edge": {
+      "get": {
+        "description": "Whether its project can use it, its settings, its edge address and this month's traffic and resizes.",
+        "operationId": "BucketEdge_get",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BucketEdge"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A bucket's Nigerian Edge",
+        "tags": [
+          "Storage"
+        ]
+      },
+      "patch": {
+        "description": "Switch the edge and image optimisation on or off for a public bucket, or change its caps. Omitted fields keep their value. Needs the project's Enterprise plan or the add-on. Requires ADMIN.",
+        "operationId": "BucketEdge_set",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1SetBucketEdgeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BucketEdge"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a bucket's Nigerian Edge",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspaceId}/buckets/{bucket}/edge/purge": {
+      "post": {
+        "description": "The next request for every file fetches it from storage again. Requires ADMIN.",
+        "operationId": "BucketEdge_purge",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BucketEdge"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Clear a bucket's Nigerian Edge cache",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
     "/v1/workspaces/{workspaceId}/buckets/{bucket}/policy": {
       "get": {
         "operationId": "Storage_policy",
@@ -5207,6 +6359,80 @@
           }
         ],
         "summary": "Remove a bucket's policy (makes it private)",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/v1/workspaces/{workspaceId}/buckets/{bucket}/project": {
+      "put": {
+        "description": "Costs from now on go on the project's bill; past months don't change. A bucket on a project is one that project's regional failover can copy. `projectId: null` takes it off. Requires ADMIN.",
+        "operationId": "Storage_setProject",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "required": false,
+            "in": "query",
+            "description": "The bucket's region; the workspace default when omitted.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1SetBucketProjectBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BucketProject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put a bucket on a project's bill, or take it off",
         "tags": [
           "Storage"
         ]
@@ -6867,6 +8093,25 @@
         ],
         "description": "The same answer as a code. Branch on this, not on the sentence — the sentence is copy and will be reworded, and \"somebody else has it\" and \"we cannot sell it yet\" are opposite answers that look alike."
       },
+      "EdgeAccessSource": {
+        "type": "string",
+        "enum": [
+          "ENTERPRISE",
+          "ADDON",
+          "GRANT",
+          "NONE"
+        ]
+      },
+      "EdgeRateLimitPreset": {
+        "type": "string",
+        "enum": [
+          "OFF",
+          "NORMAL",
+          "STRICT",
+          "CUSTOM"
+        ],
+        "description": "OFF, NORMAL (50 requests a second per visitor, burst 200), STRICT (10, burst 50) or CUSTOM."
+      },
       "EnvVarScope": {
         "type": "string",
         "enum": [
@@ -6885,6 +8130,50 @@
           "PROD"
         ],
         "description": "DEV, UAT or PROD when the name is exactly that tier (any case); null for a custom name such as \"staging\". The tier decides which scoped variables apply."
+      },
+      "FailoverBucketStatus": {
+        "type": "string",
+        "enum": [
+          "SYNCING",
+          "IN_SYNC",
+          "ERROR"
+        ]
+      },
+      "FailoverEventStatus": {
+        "type": "string",
+        "enum": [
+          "RUNNING",
+          "COMPLETED",
+          "FAILED"
+        ]
+      },
+      "FailoverKind": {
+        "type": "string",
+        "enum": [
+          "FAILOVER",
+          "SWITCHOVER"
+        ]
+      },
+      "FailoverReason": {
+        "type": "string",
+        "enum": [
+          "DOWN",
+          "SLOW",
+          "MANUAL"
+        ]
+      },
+      "FailoverState": {
+        "type": "string",
+        "enum": [
+          "SETTING_UP",
+          "PROTECTED",
+          "CATCHING_UP",
+          "NOT_PROTECTED",
+          "SWITCHING",
+          "FAILED_OVER",
+          "REBUILDING",
+          "FAILED"
+        ]
       },
       "FunctionStatus": {
         "type": "string",
@@ -6971,6 +8260,16 @@
           "NC"
         ]
       },
+      "ObsStatusClass": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "REDIRECTED",
+          "NOT_FOUND",
+          "CLIENT_ERROR",
+          "FAILED"
+        ]
+      },
       "PrPreviewStatus": {
         "type": "string",
         "enum": [
@@ -6979,6 +8278,30 @@
           "CREATING",
           "FAILED",
           "UPDATING"
+        ]
+      },
+      "ProjectAddon": {
+        "type": "string",
+        "enum": [
+          "NIGERIAN_EDGE",
+          "IMAGE_OPTIMISATION"
+        ]
+      },
+      "ProjectFeature": {
+        "type": "string",
+        "enum": [
+          "NIGERIAN_EDGE",
+          "IMAGE_OPTIMISATION",
+          "MULTI_INSTANCE",
+          "REGIONAL_FAILOVER"
+        ],
+        "description": "Features the plan turns on."
+      },
+      "ProjectPlan": {
+        "type": "string",
+        "enum": [
+          "STANDARD",
+          "ENTERPRISE"
         ]
       },
       "RegisteredDomainStatus": {
@@ -7055,6 +8378,7 @@
         "enum": [
           "FREE",
           "PRO",
+          "PRO_PLUS",
           "STANDARD",
           "STARTER"
         ]
@@ -7124,6 +8448,21 @@
         },
         "required": [
           "domain"
+        ]
+      },
+      "V1AddProjectAddonBody": {
+        "type": "object",
+        "properties": {
+          "addon": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProjectAddon"
+              }
+            ]
+          }
+        },
+        "required": [
+          "addon"
         ]
       },
       "V1ApiToken": {
@@ -7372,6 +8711,129 @@
           "nextCursor"
         ]
       },
+      "V1BucketEdge": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string",
+            "example": "af-west"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether the bucket's project may switch the edge on now; unavailableReason says why not."
+          },
+          "unavailableReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "imagesAvailable": {
+            "type": "boolean"
+          },
+          "edgeEnabled": {
+            "type": "boolean",
+            "description": "Reads go through the Nigerian Edge cache."
+          },
+          "imagesEnabled": {
+            "type": "boolean",
+            "description": "Images resize at /_img/w=<width>/<key>."
+          },
+          "edgeUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The edge address."
+          },
+          "imageWidths": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "resizeCap": {
+            "type": "number",
+            "description": "Most resizes per calendar month."
+          },
+          "resizesThisMonth": {
+            "type": "number"
+          },
+          "imagesCapped": {
+            "type": "boolean",
+            "description": "Resizing stopped for the month at the cap."
+          },
+          "bytesThisMonth": {
+            "type": "number",
+            "description": "Bytes served through the edge this month."
+          },
+          "cacheHitBytesThisMonth": {
+            "type": "number",
+            "description": "Of those, bytes served from the cache."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "edgeSource": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EdgeAccessSource"
+              }
+            ]
+          },
+          "edgePaused": {
+            "type": "boolean",
+            "description": "Paused for an empty wallet."
+          },
+          "includedEdgeGb": {
+            "type": "number",
+            "description": "Edge traffic included each month, in GB."
+          },
+          "includedResizes": {
+            "type": "number",
+            "description": "Resizes included each month."
+          },
+          "trafficCapGb": {
+            "type": "number",
+            "nullable": true,
+            "description": "Monthly edge traffic cap in GB; null for none."
+          },
+          "trafficCapped": {
+            "type": "boolean",
+            "description": "The traffic cap was reached this month."
+          },
+          "cacheClearedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "bucket",
+          "region",
+          "available",
+          "unavailableReason",
+          "imagesAvailable",
+          "edgeEnabled",
+          "imagesEnabled",
+          "edgeUrl",
+          "imageWidths",
+          "resizeCap",
+          "resizesThisMonth",
+          "imagesCapped",
+          "bytesThisMonth",
+          "cacheHitBytesThisMonth",
+          "projectId",
+          "edgeSource",
+          "edgePaused",
+          "includedEdgeGb",
+          "includedResizes",
+          "trafficCapGb",
+          "trafficCapped",
+          "cacheClearedAt"
+        ]
+      },
       "V1BucketPolicy": {
         "type": "object",
         "properties": {
@@ -7394,6 +8856,23 @@
         },
         "required": [
           "policy"
+        ]
+      },
+      "V1BucketProject": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "bucket",
+          "projectId"
         ]
       },
       "V1Column": {
@@ -7466,6 +8945,11 @@
             "type": "string",
             "nullable": true,
             "description": "Public URL, when external access is on."
+          },
+          "poolerUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Connection pooler URL (PgBouncer, transaction mode) on the private network, when the pooler is on."
           }
         },
         "required": [
@@ -7476,7 +8960,8 @@
           "username",
           "password",
           "url",
-          "externalUrl"
+          "externalUrl",
+          "poolerUrl"
         ]
       },
       "V1CorsRule": {
@@ -8807,6 +10292,37 @@
           "managedByNaijacloud": {
             "type": "boolean",
             "description": "True when the domain's DNS is on Naijacloud nameservers in this workspace. The records are then added for you; there is nothing to create."
+          },
+          "edgeRoute": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CLOUDFLARE_CNAME",
+              "CLOUDFLARE_ZONE_A",
+              "CLOUDFLARE_FLATTEN",
+              "DIRECT"
+            ],
+            "description": "How the domain routes. CLOUDFLARE_*: through the Naijacloud Cloudflare edge (DDoS protection, WAF). CLOUDFLARE_FLATTEN: an apex at a provider without CNAME at the root; use its ALIAS / CNAME flattening to `cname`, or A records to `cloudflareIps`. DIRECT: an A record to the node."
+          },
+          "behindCloudflare": {
+            "type": "boolean",
+            "description": "True when traffic for the domain arrives through Cloudflare now."
+          },
+          "dnsChangeRequired": {
+            "type": "boolean",
+            "description": "True when you need to change your DNS to the records above to move the domain behind Cloudflare."
+          },
+          "cloudflareIps": {
+            "description": "Cloudflare addresses for an apex whose DNS provider has no ALIAS or CNAME flattening. Prefer the ALIAS: these can change.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "directIp": {
+            "type": "string",
+            "nullable": true,
+            "description": "The node address that serves the domain without Cloudflare, if you cannot point at Cloudflare (no DDoS protection or WAF then)."
           }
         },
         "required": [
@@ -8815,7 +10331,12 @@
           "isApex",
           "records",
           "conflicts",
-          "managedByNaijacloud"
+          "managedByNaijacloud",
+          "edgeRoute",
+          "behindCloudflare",
+          "dnsChangeRequired",
+          "cloudflareIps",
+          "directIp"
         ]
       },
       "V1DnsZone": {
@@ -9184,6 +10705,84 @@
           "nextCursor"
         ]
       },
+      "V1EdgeProtection": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rateLimit": {
+            "description": "OFF, NORMAL (50 requests a second per visitor, burst 200), STRICT (10, burst 50) or CUSTOM.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EdgeRateLimitPreset"
+              }
+            ]
+          },
+          "rateLimitAverage": {
+            "type": "number",
+            "nullable": true,
+            "description": "Requests per second per visitor in effect; null when off."
+          },
+          "rateLimitBurst": {
+            "type": "number",
+            "nullable": true,
+            "description": "Burst per visitor in effect; null when off."
+          },
+          "pathPrefixes": {
+            "description": "CUSTOM only: the path prefixes limited. Empty: every path.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inFlightLimit": {
+            "type": "boolean",
+            "description": "Open requests per visitor are capped."
+          },
+          "inFlightPerVisitor": {
+            "type": "number",
+            "description": "The in-flight cap per visitor."
+          },
+          "botRules": {
+            "type": "boolean",
+            "description": "Empty and known scraper or tool User-Agents are refused. AI and search crawlers always pass."
+          },
+          "blockSeoCrawlers": {
+            "type": "boolean",
+            "description": "SEO crawlers are refused too."
+          },
+          "underAttack": {
+            "type": "boolean",
+            "description": "Under attack is on now."
+          },
+          "underAttackUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When under attack switches itself off; null: until switched off."
+          },
+          "customAvailable": {
+            "type": "boolean",
+            "description": "CUSTOM limits and path scoping are available (paid services)."
+          }
+        },
+        "required": [
+          "serviceId",
+          "rateLimit",
+          "rateLimitAverage",
+          "rateLimitBurst",
+          "pathPrefixes",
+          "inFlightLimit",
+          "inFlightPerVisitor",
+          "botRules",
+          "blockSeoCrawlers",
+          "underAttack",
+          "underAttackUntil",
+          "customAvailable"
+        ]
+      },
       "V1EnvVar": {
         "type": "object",
         "properties": {
@@ -9401,6 +11000,122 @@
           "project"
         ]
       },
+      "V1EnvironmentFailover": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entitled": {
+            "type": "boolean",
+            "description": "The project has regional failover (its Enterprise plan)."
+          },
+          "blockers": {
+            "description": "Why it cannot be turned on as things are; empty when it can.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "homeRegion": {
+            "type": "string",
+            "nullable": true,
+            "example": "Nigeria"
+          },
+          "standbyRegion": {
+            "type": "string",
+            "nullable": true,
+            "example": "Europe"
+          },
+          "database": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V1EnvironmentFailoverService"
+              }
+            ]
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1EnvironmentFailoverService"
+            }
+          },
+          "buckets": {
+            "description": "The project's buckets in the home region. Put a bucket on the project to see it here.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1EnvironmentFailoverBucket"
+            }
+          },
+          "standbyMonthlyKobo": {
+            "type": "number",
+            "description": "What the standby database and apps cost a month, in kobo (bucket copies bill as storage)."
+          },
+          "protection": {
+            "nullable": true,
+            "description": "The protection, when it is on (or being set up).",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V1ServiceFailover"
+              }
+            ]
+          }
+        },
+        "required": [
+          "environmentId",
+          "entitled",
+          "blockers",
+          "homeRegion",
+          "standbyRegion",
+          "database",
+          "apps",
+          "buckets",
+          "standbyMonthlyKobo",
+          "protection"
+        ]
+      },
+      "V1EnvironmentFailoverBucket": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "copied": {
+            "type": "boolean",
+            "description": "Already copied to the other region."
+          }
+        },
+        "required": [
+          "name",
+          "copied"
+        ]
+      },
+      "V1EnvironmentFailoverService": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string",
+            "nullable": true,
+            "example": "PRO"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tier"
+        ]
+      },
       "V1EnvironmentList": {
         "type": "object",
         "properties": {
@@ -9504,6 +11219,127 @@
           "format",
           "sizeBytes",
           "expiresAt"
+        ]
+      },
+      "V1FailoverBucket": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "description": "The bucket's name in its home region."
+          },
+          "replicaBucket": {
+            "type": "string",
+            "description": "The copy in the other region (the same name, except in a staging drill)."
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FailoverBucketStatus"
+              }
+            ]
+          },
+          "syncedAsOf": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The copy held everything the source had at this moment (the start of the last complete pass)."
+          },
+          "objectCount": {
+            "type": "number",
+            "description": "Objects in the bucket now serving."
+          },
+          "bytes": {
+            "type": "number",
+            "description": "Bytes in the bucket now serving."
+          },
+          "pendingCount": {
+            "type": "number",
+            "description": "Objects still to copy after the last pass."
+          },
+          "orphanCount": {
+            "type": "number",
+            "description": "Objects only in the copy that the source never had (written just before a failover). Kept, never deleted."
+          }
+        },
+        "required": [
+          "bucket",
+          "replicaBucket",
+          "status",
+          "syncedAsOf",
+          "objectCount",
+          "bytes",
+          "pendingCount",
+          "orphanCount"
+        ]
+      },
+      "V1FailoverBucketBody": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "description": "One of the project's buckets. The copy keeps its access: a private bucket stays private."
+          }
+        },
+        "required": [
+          "bucket"
+        ]
+      },
+      "V1FailoverEvent": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FailoverKind"
+              }
+            ]
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FailoverReason"
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "description": "What the watchdog saw, or who asked."
+          },
+          "fromRegion": {
+            "type": "string",
+            "example": "af-west"
+          },
+          "toRegion": {
+            "type": "string",
+            "example": "eu-west"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FailoverEventStatus"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "reason",
+          "detail",
+          "fromRegion",
+          "toRegion",
+          "status",
+          "startedAt",
+          "completedAt"
         ]
       },
       "V1ForeignKey": {
@@ -10565,6 +12401,18 @@
           "type"
         ]
       },
+      "V1PoolerBody": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Run the connection pooler for this database."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
       "V1PrPreview": {
         "type": "object",
         "properties": {
@@ -10877,6 +12725,116 @@
           "updatedAt"
         ]
       },
+      "V1ProjectAddon": {
+        "type": "object",
+        "properties": {
+          "addon": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProjectAddon"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "example": "Nigerian Edge add-on"
+          },
+          "monthlyKobo": {
+            "type": "number",
+            "description": "Monthly fee in kobo (0: usage only)."
+          },
+          "includedEdgeGb": {
+            "type": "number",
+            "description": "Edge traffic included each month, in GB."
+          },
+          "koboPerEdgeGb": {
+            "type": "number",
+            "description": "Price per GB past what is included, in kobo."
+          },
+          "koboPer1000Resizes": {
+            "type": "number",
+            "description": "Price per 1,000 resizes, in kobo."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether the project has it now."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "accruedThisMonthKobo": {
+            "type": "number",
+            "description": "Its fee charged so far this month, in kobo."
+          },
+          "edgeGbThisMonth": {
+            "type": "number",
+            "description": "The project's edge traffic this month, GB."
+          },
+          "resizesThisMonth": {
+            "type": "number",
+            "description": "The project's image resizes this month."
+          }
+        },
+        "required": [
+          "addon",
+          "label",
+          "monthlyKobo",
+          "includedEdgeGb",
+          "koboPerEdgeGb",
+          "koboPer1000Resizes",
+          "active",
+          "since",
+          "accruedThisMonthKobo",
+          "edgeGbThisMonth",
+          "resizesThisMonth"
+        ]
+      },
+      "V1ProjectAddons": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "includedInPlan": {
+            "type": "boolean",
+            "description": "The project is on Enterprise, which includes every add-on: none can be added."
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Paused for an empty wallet."
+          },
+          "unavailableReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether add-ons can be bought yet."
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "Whether the caller may change them (owner)."
+          },
+          "addons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ProjectAddon"
+            }
+          }
+        },
+        "required": [
+          "projectId",
+          "includedInPlan",
+          "paused",
+          "unavailableReason",
+          "available",
+          "canChange",
+          "addons"
+        ]
+      },
       "V1ProjectList": {
         "type": "object",
         "properties": {
@@ -10895,6 +12853,113 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "V1ProjectPlan": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProjectPlan"
+              }
+            ]
+          },
+          "enterpriseSince": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Enterprise features are paused because the wallet ran out; a top-up resumes them."
+          },
+          "unavailableReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "While paused: why, and the least to add to resume."
+          },
+          "accruedThisMonthKobo": {
+            "type": "number",
+            "description": "Plan fee charged so far this month, in kobo."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether plans can be chosen yet."
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "Whether the caller may change the plan (workspace owner)."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ProjectPlanOption"
+            }
+          }
+        },
+        "required": [
+          "projectId",
+          "plan",
+          "enterpriseSince",
+          "paused",
+          "unavailableReason",
+          "accruedThisMonthKobo",
+          "available",
+          "canChange",
+          "options"
+        ]
+      },
+      "V1ProjectPlanOption": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProjectPlan"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "example": "Enterprise"
+          },
+          "monthlyKobo": {
+            "type": "number",
+            "description": "Monthly fee in kobo (0 for Standard)."
+          },
+          "hourlyKobo": {
+            "type": "number",
+            "description": "The same fee per hour, as it is charged."
+          },
+          "features": {
+            "type": "array",
+            "description": "Features the plan turns on.",
+            "items": {
+              "$ref": "#/components/schemas/ProjectFeature"
+            }
+          },
+          "includedEdgeGb": {
+            "type": "number",
+            "description": "Edge traffic included each month, in GB."
+          },
+          "includedResizes": {
+            "type": "number",
+            "description": "Image resizes included each month."
+          }
+        },
+        "required": [
+          "plan",
+          "label",
+          "monthlyKobo",
+          "hourlyKobo",
+          "features",
+          "includedEdgeGb",
+          "includedResizes"
         ]
       },
       "V1ProjectUsage": {
@@ -10930,6 +12995,18 @@
           "totalMemoryBytes",
           "totalStorageBytes"
         ]
+      },
+      "V1ProtectEnvironmentBody": {
+        "type": "object",
+        "properties": {
+          "buckets": {
+            "description": "The project's buckets to copy too; every one in the home region when left out.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "V1PurchaseDomainBody": {
         "type": "object",
@@ -11233,6 +13310,89 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "V1Request": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-11-28T01:14:42.433Z"
+          },
+          "method": {
+            "type": "string",
+            "example": "POST"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/v1/webhooks/flutterwave",
+            "description": "The path as requested, query string included."
+          },
+          "route": {
+            "type": "string",
+            "example": "/api/v1/webhooks/flutterwave",
+            "description": "The path with ids folded (`/orders/:id`), for grouping."
+          },
+          "status": {
+            "type": "number",
+            "example": 200
+          },
+          "durationMs": {
+            "type": "number",
+            "example": 4.9,
+            "description": "Time to answer, in milliseconds."
+          },
+          "bytes": {
+            "type": "number",
+            "example": 510,
+            "description": "Bytes sent back."
+          },
+          "host": {
+            "type": "string",
+            "nullable": true,
+            "example": "neo-store-api.naijacloud.app"
+          },
+          "country": {
+            "type": "string",
+            "nullable": true,
+            "example": "NG"
+          },
+          "deploySha": {
+            "type": "string",
+            "nullable": true,
+            "description": "The deploy that answered, when known."
+          }
+        },
+        "required": [
+          "at",
+          "method",
+          "path",
+          "route",
+          "status",
+          "durationMs",
+          "bytes",
+          "host",
+          "country",
+          "deploySha"
+        ]
+      },
+      "V1RequestList": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when request history is not available right now; `data` is then empty."
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1Request"
+            }
+          }
+        },
+        "required": [
+          "available",
+          "data"
         ]
       },
       "V1Restore": {
@@ -11606,6 +13766,98 @@
           "suspended"
         ]
       },
+      "V1ServiceFailover": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FailoverState"
+              }
+            ]
+          },
+          "step": {
+            "type": "string",
+            "nullable": true,
+            "description": "The running step."
+          },
+          "homeRegion": {
+            "type": "string",
+            "example": "Nigeria",
+            "description": "Where it was set up to run."
+          },
+          "servingRegion": {
+            "type": "string",
+            "example": "Europe",
+            "description": "The region serving now."
+          },
+          "standbyRegion": {
+            "type": "string",
+            "example": "Nigeria",
+            "description": "The standby region now."
+          },
+          "runningInStandby": {
+            "type": "boolean",
+            "description": "True while running in the standby region."
+          },
+          "lagSeconds": {
+            "type": "number",
+            "nullable": true,
+            "description": "How far behind the standby database is, in seconds."
+          },
+          "autoFailover": {
+            "type": "boolean",
+            "description": "Moves by itself when the serving region is down or too slow."
+          },
+          "slowThresholdMs": {
+            "type": "number",
+            "description": "\"Too slow\": p95 response time in ms."
+          },
+          "slowWindowSeconds": {
+            "type": "number",
+            "description": "...sustained for this many seconds."
+          },
+          "canSwitch": {
+            "type": "boolean",
+            "description": "A planned switch can be started now."
+          },
+          "lastFailoverAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "history": {
+            "description": "Moves, newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1FailoverEvent"
+            }
+          },
+          "buckets": {
+            "description": "Buckets copied to the other region.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1FailoverBucket"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "step",
+          "homeRegion",
+          "servingRegion",
+          "standbyRegion",
+          "runningInStandby",
+          "lagSeconds",
+          "autoFailover",
+          "slowThresholdMs",
+          "slowWindowSeconds",
+          "canSwitch",
+          "lastFailoverAt",
+          "history",
+          "buckets"
+        ]
+      },
       "V1ServiceList": {
         "type": "object",
         "properties": {
@@ -11866,6 +14118,43 @@
           "twoFactor"
         ]
       },
+      "V1SetBucketEdgeBody": {
+        "type": "object",
+        "properties": {
+          "edgeEnabled": {
+            "type": "boolean",
+            "description": "Serve the bucket through the Nigerian Edge. Public buckets only; needs Enterprise or the add-on."
+          },
+          "imagesEnabled": {
+            "type": "boolean",
+            "description": "Resize images. Needs the edge on."
+          },
+          "resizeCap": {
+            "type": "number",
+            "minimum": 1000,
+            "maximum": 10000000,
+            "description": "Most resizes per calendar month."
+          },
+          "trafficCapGb": {
+            "type": "number",
+            "description": "Most edge traffic per calendar month, in GB. 0 removes it."
+          }
+        }
+      },
+      "V1SetBucketProjectBody": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The project whose bill the bucket goes on (and whose failover can copy it); null takes it off."
+          }
+        },
+        "required": [
+          "projectId"
+        ]
+      },
       "V1SetEnvVarsBody": {
         "type": "object",
         "properties": {
@@ -11879,6 +14168,22 @@
         },
         "required": [
           "envVars"
+        ]
+      },
+      "V1SetProjectPlanBody": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "description": "ENTERPRISE is ₦150,000 a month from the wallet by the hour; the wallet must hold a day of it. STANDARD stops the fee at once.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProjectPlan"
+              }
+            ]
+          }
+        },
+        "required": [
+          "plan"
         ]
       },
       "V1StaticSite": {
@@ -12376,6 +14681,77 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "V1UpdateEdgeProtectionBody": {
+        "type": "object",
+        "properties": {
+          "rateLimit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EdgeRateLimitPreset"
+              }
+            ]
+          },
+          "customAverage": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "CUSTOM: requests per second per visitor."
+          },
+          "customBurst": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5000,
+            "description": "CUSTOM: burst per visitor, at least customAverage."
+          },
+          "pathPrefixes": {
+            "maxItems": 10,
+            "description": "CUSTOM: limit only these path prefixes, e.g. \"/search\". Empty: every path.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inFlightLimit": {
+            "type": "boolean"
+          },
+          "botRules": {
+            "type": "boolean"
+          },
+          "blockSeoCrawlers": {
+            "type": "boolean"
+          },
+          "underAttack": {
+            "type": "boolean"
+          },
+          "underAttackUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "With underAttack: when it switches itself off, at most 30 days ahead. Null: until switched off."
+          }
+        }
+      },
+      "V1UpdateEnvironmentFailoverBody": {
+        "type": "object",
+        "properties": {
+          "autoFailover": {
+            "type": "boolean",
+            "description": "Move by itself when the serving region is down or too slow. A planned switch is always possible."
+          },
+          "slowThresholdMs": {
+            "type": "number",
+            "minimum": 500,
+            "maximum": 60000,
+            "description": "\"Too slow\": the p95 response time in ms."
+          },
+          "slowWindowSeconds": {
+            "type": "number",
+            "minimum": 60,
+            "maximum": 3600,
+            "description": "...sustained for this many seconds."
           }
         }
       },

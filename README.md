@@ -695,6 +695,10 @@ naijacloud domains rm app.example.com --service api
 naijacloud db tables --service shop-db
 naijacloud db query "SELECT 1" --service shop-db
 naijacloud db shell --service shop-db
+
+naijacloud plan show --project shop                    # Standard or Enterprise
+naijacloud failover status --env shop/prod             # regional failover
+naijacloud buckets edge media --on                     # Nigerian Edge for a bucket
 ```
 
 ### Naming things
@@ -726,7 +730,7 @@ Exit status is `0` on success, `1` when the command failed, `2` when it was type
 naijacloud redeploy api || exit 1   # waits by default; --no-wait returns once queued
 ```
 
-`--yes` skips the confirmation on `cancel`, `env rm`, `env import`, `env pull`, `environments rm` and `domains rm`, which is what CI needs (`env pull` refuses to run without a terminal unless it is given; `-y` is accepted there too). `--limit` caps rows.
+`--yes` skips the confirmation on `cancel`, `env rm`, `env import`, `env pull`, `environments rm`, `domains rm`, `plan set`, `addons add|rm`, `failover on|off` and `failover switch`, which is what CI needs (`env pull` refuses to run without a terminal unless it is given; `-y` is accepted there too). `--limit` caps rows.
 
 ### Runtime logs
 
@@ -761,6 +765,51 @@ naijacloud requests api --json | jq '.data[] | {at, status, path}'
 ```
 
 Requests are kept 14 days. `--since` takes 30m, 1h, 6h, 24h, 7d or 30d.
+
+### Enterprise: plan, add-ons, failover and buckets
+
+An Enterprise project is ₦150,000 a month, taken from the wallet by the hour,
+and includes regional failover, the Nigerian Edge and image optimisation. On
+Standard, the Nigerian Edge (₦30,000 a month) and image optimisation are
+add-ons. Only the workspace owner can change a plan or add-ons.
+
+```bash
+naijacloud plan show --project shop
+naijacloud plan set enterprise --project shop          # says what it costs, then asks
+naijacloud addons ls --project shop
+naijacloud addons add nigerian-edge --project shop     # or image-optimisation; rm to remove
+
+naijacloud failover status --env shop/prod             # cost, blockers, buckets, lag, history
+naijacloud failover on --env shop/prod --buckets media,invoices   # default: every project bucket
+naijacloud failover set --env shop/prod --no-auto --slow-ms 2000 --slow-window 300
+naijacloud failover buckets add avatars --env shop/prod
+naijacloud failover buckets rm avatars --env shop/prod # stops copying; both copies kept
+naijacloud failover status --service api               # one service's protection
+naijacloud failover switch --service api               # planned move, or back home
+naijacloud failover off --env shop/prod                # deletes the standby; bucket copies stay
+
+naijacloud buckets ls --project shop                   # the workspace's buckets (--region for another)
+naijacloud buckets project media shop                  # put it on the project's bill
+naijacloud buckets project media --none                # take it off
+naijacloud buckets edge media                          # show the bucket's Nigerian Edge
+naijacloud buckets edge media --on --images --traffic-cap-gb 500
+naijacloud buckets edge media purge                    # clear the edge cache
+```
+
+Failover is an environment's: a standby of its Postgres database and of every
+app in the other region, plus copies of the project's buckets. A bucket belongs
+to the workspace until it is put on a project with `buckets project`, and only
+then can that project's failover copy it. `failover set` changes when it moves
+by itself (down, or p95 over `--slow-ms` for `--slow-window` seconds); a planned
+`failover switch` is always possible and runs in the background — follow it
+with `failover status --service`.
+
+`plan set`, `addons add|rm`, `failover on|off` and `failover switch` print what
+they cost or remove and ask first. Without a terminal they refuse unless given
+`--yes`, so a script cannot start a fee or delete a standby by accident. The
+buckets commands take `--team` for the workspace (default: `--project`'s, or
+your only one) and `--region` when the bucket is not in the workspace's default
+region. Every command takes `--json`.
 
 ### The database console
 
@@ -1054,7 +1103,7 @@ The Inspector opens a browser UI where you can list the tools and call them indi
 
 ## Tools
 
-All fifteen tools, as the agent sees them:
+All thirty-four tools, as the agent sees them:
 
 | Tool                  | Parameters                                                   | Notes                                                                                                |
 | --------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -1073,6 +1122,25 @@ All fifteen tools, as the agent sees them:
 | `list_functions`      | `projectId`, `environmentId?`                                | One environment's (default: the project's production one) functions with status, URL and 24-hour calls and errors. Read-only.                      |
 | `deploy_function`     | `projectId`, `name`, `path?`, `environmentId?`, `entrypoint?`, `tier?` | Zips local code, deploys it and waits; returns the URL, or the error and build log tail.            |
 | `delete_function`     | `functionId`, `confirm`                                      | URL stops at once, logs go with it. Requires `confirm: true`.                                        |
+| `get_service_requests` | `serviceId`, filters                                        | A web service's recent requests and what it answered. Read-only.                                     |
+| `get_project_plan`    | `projectId`                                                  | Standard or Enterprise, price, paused, fee this month, whether you may change it. Read-only.         |
+| `set_project_plan`    | `projectId`, `plan`, `confirm`                               | Enterprise starts ₦150,000/month from the wallet. Requires `confirm: true`; without it, returns the price. |
+| `list_project_addons` | `projectId`                                                  | Nigerian Edge and image optimisation: prices, on or off, fee this month. Read-only.                  |
+| `add_project_addon`   | `projectId`, `addon`, `confirm`                              | Billable. Requires `confirm: true`; without it, returns the price.                                   |
+| `remove_project_addon` | `projectId`, `addon`, `confirm`                             | Fee and feature stop at once. Requires `confirm: true`.                                              |
+| `get_failover`        | `environmentId`                                              | Entitlement, blockers, standby cost, buckets and whether each is copied, protection. Read-only.      |
+| `get_service_failover` | `serviceId`                                                 | One service's protection, or `protected: false`. Read-only.                                          |
+| `turn_on_failover`    | `environmentId`, `buckets?`, `confirm`                       | Starts a billed standby. Requires `confirm: true`; without it, returns the cost.                     |
+| `turn_off_failover`   | `environmentId`, `confirm`                                   | Deletes the standby; bucket copies stay. Requires `confirm: true`.                                   |
+| `update_failover_settings` | `environmentId`, `autoFailover?`, `slowThresholdMs?`, `slowWindowSeconds?` | When it moves by itself.                                                         |
+| `switch_failover_region` | `serviceId`, `confirm`                                    | Planned move or fail back; writes pause. Requires `confirm: true`.                                   |
+| `add_failover_bucket` | `environmentId`, `bucket`                                    | Copy one more of the project's buckets (bills as storage).                                           |
+| `remove_failover_bucket` | `environmentId`, `bucket`                                 | Stop copying; both copies kept.                                                                      |
+| `list_buckets`        | `workspaceId?` \| `projectId?`, `region?`                    | A workspace's buckets in one region. Read-only.                                                      |
+| `set_bucket_project`  | `bucket`, `targetProjectId` (or null), `workspaceId?`, `region?` | Put a bucket on a project's bill, so its failover can copy it.                                   |
+| `get_bucket_edge`     | `bucket`, `workspaceId?` \| `projectId?`, `region?`          | The bucket's Nigerian Edge settings and this month's traffic. Read-only.                             |
+| `set_bucket_edge`     | `bucket`, …, `edgeEnabled?`, `imagesEnabled?`, `resizeCap?`, `trafficCapGb?` | Edge and image optimisation on or off, caps.                                       |
+| `purge_bucket_edge`   | `bucket`, `workspaceId?` \| `projectId?`, `region?`          | Clears the edge cache.                                                                               |
 
 The MCP surface is deliberately narrower than the CLI's. Static deploys read and
 write the local filesystem, and the database console runs write-capable SQL
@@ -1082,7 +1150,7 @@ CLI-only.
 
 ### Safety behaviour
 
-- **`delete_deployment`, `create_service` and `set_env_var` are confirm-gated.** Without `confirm: true` they return an error and perform no action, so an agent has to come back deliberately after checking with you.
+- **`delete_deployment`, `create_service`, `set_env_var`, `delete_function`, `set_project_plan`, `add_project_addon`, `remove_project_addon`, `turn_on_failover`, `turn_off_failover` and `switch_failover_region` are confirm-gated.** Without `confirm: true` they return an error and perform no action, so an agent has to come back deliberately after checking with you.
 - **Values are never echoed.** `list_env_vars` replaces every value with `********` and reports only its length; `set_env_var` does not include the value it wrote in its response. NaijaCloud's API returns env var values in full, so this masking is done here.
 - **Tokens are never logged.** Not in tool output, not in error messages, not in diagnostics.
 - **stdout is protocol-only.** Under `naijacloud mcp` every diagnostic goes to stderr, so nothing can corrupt the MCP stream.
@@ -1146,6 +1214,7 @@ Three places where the requested tool shape and the platform genuinely disagree,
     │   ├── env-vars.ts     # environment variables
     │   ├── database.ts     # write-capable query, tables, dump, export
     │   ├── static-sites.ts # presigned upload, deploy, redeploy
+    │   ├── enterprise.ts   # plan, add-ons, regional failover, bucket project + edge
     │   └── index.ts        # barrel — callers import from here
     ├── auth
     │   └── credentials.ts  # the 0600 credential file and token resolution
@@ -1162,6 +1231,9 @@ Three places where the requested tool shape and the platform genuinely disagree,
     │   ├── env.ts          # env ls | set | rm, and the masking
     │   ├── env-import.ts   # env import, and the shared "hand me your .env" step
     │   ├── domains.ts      # domains ls | add | verify | rm
+    │   ├── plan.ts         # plan show | set, addons ls | add | rm
+    │   ├── failover.ts     # failover status | on | off | set | switch | buckets
+    │   ├── buckets.ts      # buckets ls | project | edge
     │   ├── db.ts           # the SQL console and its confirmation rules
     │   ├── argus.ts        # argus sourcemaps|deploys|test|whoami (upload token)
     │   ├── resolve.ts      # name or id → the UUID the API wants
@@ -1173,7 +1245,7 @@ Three places where the requested tool shape and the platform genuinely disagree,
     │   ├── target.ts       # "where should this site live?" — the environment
     │   └── zip.ts          # dependency-free ZIP writer (node:zlib)
     ├── mcp
-    │   └── server.ts       # the MCP server and its eleven tools
+    │   └── server.ts       # the MCP server and its tools
     └── scripts
         └── write-schema.ts # build step emitting schema/naijacloud.schema.json
 ```

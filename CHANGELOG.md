@@ -7,6 +7,37 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Enterprise projects from the CLI (TGL-3188). Needs an API with the
+  Enterprise `/v1` routes.
+  - `plan show|set <standard|enterprise> --project <p>`: a project's plan.
+    Enterprise is ₦150,000 a month from the wallet, by the hour; `set` says
+    so and asks first.
+  - `addons ls|add|rm <nigerian-edge|image-optimisation> --project <p>`.
+  - `failover status|on|off|set --env <project/environment>`: an
+    environment's regional failover — its cost and blockers, which buckets
+    are copied, `on --buckets a,b`, and `set --auto/--no-auto --slow-ms
+    --slow-window`. `failover buckets add|rm <bucket>` copies one more bucket
+    or stops copying one (both copies kept). `failover status|switch
+    --service <s>` shows one service's protection and starts a planned
+    switch or fail-back.
+  - `buckets ls`, `buckets project <bucket> <project|--none>` (put a bucket
+    on a project's bill, so its failover can copy it) and `buckets edge
+    <bucket> [--on|--off] [--images|--no-images] [--resize-cap n]
+    [--traffic-cap-gb n] | purge` (its Nigerian Edge). `--team` and
+    `--region` pick the workspace and region.
+  - `plan set`, `addons add|rm`, `failover on|off` and `failover switch` ask
+    first and, without a terminal, refuse unless given `--yes`.
+- MCP tools for the same: `get_project_plan`, `set_project_plan`,
+  `list_project_addons`, `add_project_addon`, `remove_project_addon`,
+  `get_failover`, `get_service_failover`, `turn_on_failover`,
+  `turn_off_failover`, `update_failover_settings`, `switch_failover_region`,
+  `add_failover_bucket`, `remove_failover_bucket`, `list_buckets`,
+  `set_bucket_project`, `get_bucket_edge`, `set_bucket_edge` and
+  `purge_bucket_edge`. The ones that start a fee, delete a standby or move
+  regions need `confirm: true`, and without it return the cost instead.
+
 ## [1.11.0] - 2026-11-28
 
 ### Added

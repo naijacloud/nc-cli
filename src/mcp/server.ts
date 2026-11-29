@@ -16,6 +16,26 @@ import { z } from "zod";
 
 import {
   addDomain,
+  addFailoverBucket,
+  addProjectAddon,
+  getBucketEdge,
+  getEnvironmentFailover,
+  getProjectAddons,
+  getProjectPlan,
+  getProjectWorkspaceId,
+  getServiceFailover,
+  listBuckets,
+  listTeams,
+  purgeBucketEdge,
+  removeFailoverBucket,
+  removeProjectAddon,
+  setBucketEdge,
+  setBucketProject,
+  setProjectPlan,
+  switchServiceFailover,
+  turnOffFailover,
+  turnOnFailover,
+  updateFailover,
   createRuntimeService,
   dnsRecordsFor,
   CANCELLABLE_STATUSES,
@@ -42,12 +62,12 @@ import {
   setEnvVar,
   triggerDeploy,
 } from "../api/index.js";
-import type { EnvTarget, ServiceEnvVar } from "../api/index.js";
+import type { BucketEdgeSettings, EnvTarget, FailoverSettings, ServiceEnvVar } from "../api/index.js";
 import { scopeForService } from "../commands/env.js";
 import { deployFunction } from "../commands/functions.js";
 import { pickSource } from "../commands/services.js";
 import { getServiceRequests } from "../api/requests.js";
-import { appTierOrFree, parseTier } from "../tiers.js";
+import { appTierOrFree, formatNaira, parseTier } from "../tiers.js";
 
 const SERVER_NAME = "naijacloud";
 const SERVER_VERSION = CLIENT_VERSION;
@@ -153,7 +173,11 @@ export function createServer(): McpServer {
         "Team > Project > Environment > Service > Deployment. Deployments, custom " +
         "domains and environment variables all belong to a SERVICE, not to a project. " +
         "Start with list_projects, then get_project to read a project's environments " +
-        "and the services inside them — that is where serviceId values come from.",
+        "and the services inside them — that is where serviceId values come from. " +
+        "An Enterprise project (get_project_plan) can turn on regional failover per environment " +
+        "(get_failover); buckets belong to the workspace and must be put on the project " +
+        "(set_bucket_project) before failover can copy them. Money is in kobo (100 kobo = ₦1). " +
+        "Tools that start a fee, delete a standby or move regions need confirm: true.",
     },
   );
 
@@ -867,6 +891,449 @@ export function createServer(): McpServer {
         await deleteCloudFunction(functionId);
         return ok({ deleted: true, id: fn.id, name: fn.name });
       }),
+  );
+
+  /* ---------------------------------------------------------------------- */
+  /* Enterprise: plan, add-ons, regional failover, buckets (TGL-3188)       */
+  /* ---------------------------------------------------------------------- */
+
+  /** The workspace a bucket tool acts in: given, the project's, or the only one. */
+  async function workspaceFor(workspaceId: string | undefined, projectId: string | undefined): Promise<string> {
+    if (workspaceId) return workspaceId;
+    if (projectId) return await getProjectWorkspaceId(projectId);
+    const teams = await listTeams();
+    const only = teams[0];
+    if (teams.length === 1 && only) return only.id;
+    throw new Error(
+      `This account has ${teams.length} workspaces; pass workspaceId (the teamId from list_projects) ` +
+        "or the projectId the bucket belongs with.",
+    );
+  }
+
+  const bucketTarget = {
+    bucket: z.string().min(1).describe("Bucket name."),
+    workspaceId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Workspace (team) id the bucket is in. Omit to use projectId's workspace, or your only one."),
+    projectId: z.string().min(1).optional().describe("A project in the bucket's workspace, to find the workspace."),
+    region: z.string().min(1).optional().describe("The bucket's region (e.g. af-west), when not the workspace default."),
+  };
+
+  const confirmField = (what: string) =>
+    z.boolean().describe(`Must be true. Set it only after the user agreed to ${what}.`);
+
+  server.registerTool(
+    "get_project_plan",
+    {
+      title: "Get a project's plan",
+      description:
+        "A project's plan: STANDARD or ENTERPRISE, since when, whether Enterprise is paused for an " +
+        "empty wallet (and the least top-up that resumes it), the fee accrued this month, whether the " +
+        "caller may change it (workspace owner only), and each plan's price and features. Money is in " +
+        "kobo (100 kobo = ₦1). Read-only.",
+      inputSchema: { projectId: z.string().min(1).describe("Project id, from list_projects.") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ projectId }) => await run(async () => ok(await getProjectPlan(projectId))),
+  );
+
+  server.registerTool(
+    "set_project_plan",
+    {
+      title: "Change a project's plan",
+      description:
+        "Move a project to ENTERPRISE or STANDARD. ENTERPRISE costs ₦150,000 a month, taken from the " +
+        "wallet by the hour from now (the wallet must hold at least a day of it), and turns on regional " +
+        "failover, the Nigerian Edge and image optimisation. STANDARD stops the fee at once and those " +
+        "features with it. Workspace owner only. Billable: requires confirm=true; without it the call " +
+        "returns the price and changes nothing.",
+      inputSchema: {
+        projectId: z.string().min(1).describe("Project id, from list_projects."),
+        plan: z.enum(["STANDARD", "ENTERPRISE"]).describe("The plan to move to."),
+        confirm: confirmField("this plan change and its cost"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ projectId, plan, confirm }) =>
+      await run(async () => {
+        if (confirm !== true) {
+          const current = await getProjectPlan(projectId);
+          const option = current.options.find((entry) => entry.plan === plan);
+          return fail(
+            `Refusing to move the project to ${plan} without confirm: true. It is on ${current.plan} now. ` +
+              (plan === "ENTERPRISE"
+                ? `Enterprise costs ${option ? `${formatNaira(option.monthlyKobo)}/month` : "a monthly fee"} from the wallet, by the hour. `
+                : "Standard stops the Enterprise fee and its features at once. ") +
+              "Confirm with the user, then call set_project_plan again with confirm: true.",
+          );
+        }
+        return ok({ ok: true, plan: await setProjectPlan(projectId, plan) });
+      }),
+  );
+
+  server.registerTool(
+    "list_project_addons",
+    {
+      title: "List a project's add-ons",
+      description:
+        "A project's add-ons (NIGERIAN_EDGE, IMAGE_OPTIMISATION): price in kobo, what is included, " +
+        "which are on and this month's fee. includedInPlan is true on Enterprise, which includes them " +
+        "all, so none can be added. Read-only.",
+      inputSchema: { projectId: z.string().min(1).describe("Project id, from list_projects.") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ projectId }) => await run(async () => ok(await getProjectAddons(projectId))),
+  );
+
+  server.registerTool(
+    "add_project_addon",
+    {
+      title: "Add an add-on to a project",
+      description:
+        "Add NIGERIAN_EDGE (₦30,000 a month from the wallet by the hour, plus traffic past what is " +
+        "included) or IMAGE_OPTIMISATION (no monthly fee; resizes bill as usage) to a project on " +
+        "Standard. Workspace owner only. Billable: requires confirm=true; without it the call returns " +
+        "the price and changes nothing.",
+      inputSchema: {
+        projectId: z.string().min(1).describe("Project id, from list_projects."),
+        addon: z.enum(["NIGERIAN_EDGE", "IMAGE_OPTIMISATION"]),
+        confirm: confirmField("adding this add-on and its cost"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ projectId, addon, confirm }) =>
+      await run(async () => {
+        if (confirm !== true) {
+          const entry = (await getProjectAddons(projectId)).addons.find((row) => row.addon === addon);
+          return fail(
+            `Refusing to add ${addon} without confirm: true. ` +
+              (entry ? `It costs ${formatNaira(entry.monthlyKobo)}/month. ` : "") +
+              "Confirm with the user, then call add_project_addon again with confirm: true.",
+          );
+        }
+        return ok({ ok: true, addons: await addProjectAddon(projectId, addon) });
+      }),
+  );
+
+  server.registerTool(
+    "remove_project_addon",
+    {
+      title: "Remove an add-on from a project",
+      description:
+        "Remove an add-on: its fee stops at once and its feature switches off (for NIGERIAN_EDGE, the " +
+        "project's buckets stop being served through the edge). Workspace owner only. Requires confirm=true.",
+      inputSchema: {
+        projectId: z.string().min(1).describe("Project id, from list_projects."),
+        addon: z.enum(["NIGERIAN_EDGE", "IMAGE_OPTIMISATION"]),
+        confirm: confirmField("removing this add-on"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ projectId, addon, confirm }) =>
+      await run(async () => {
+        if (confirm !== true) {
+          return fail(
+            `Refusing to remove ${addon} without confirm: true: its feature switches off at once. ` +
+              "Confirm with the user, then call remove_project_addon again with confirm: true.",
+          );
+        }
+        return ok({ ok: true, addons: await removeProjectAddon(projectId, addon) });
+      }),
+  );
+
+  server.registerTool(
+    "get_failover",
+    {
+      title: "Get an environment's regional failover",
+      description:
+        "An environment's regional failover: whether the project is entitled (Enterprise), blockers " +
+        "that stop it being turned on, home and standby regions, the database and apps it copies, the " +
+        "project's buckets and whether each is copied, the standby's monthly cost in kobo, and — when " +
+        "on — its protection (state, serving region, standby lag, auto-failover settings, whether a " +
+        "switch can start, history, per-bucket sync). Read-only.",
+      inputSchema: { environmentId: z.string().min(1).describe("Environment id, from get_project.") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ environmentId }) => await run(async () => ok(await getEnvironmentFailover(environmentId))),
+  );
+
+  server.registerTool(
+    "get_service_failover",
+    {
+      title: "Get a service's failover protection",
+      description:
+        "One service's regional failover protection: state, serving and standby regions, standby lag, " +
+        "whether a planned switch can start, moves (newest first) and buckets copied. Returns " +
+        "{ protected: false } when the service is not protected. Poll this after switch_failover_region. " +
+        "Read-only.",
+      inputSchema: { serviceId: z.string().min(1).describe("Service id, from get_project.") },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ serviceId }) =>
+      await run(async () => {
+        const protection = await getServiceFailover(serviceId);
+        return ok({ serviceId, protected: protection !== null, protection });
+      }),
+  );
+
+  server.registerTool(
+    "turn_on_failover",
+    {
+      title: "Turn on regional failover",
+      description:
+        "Turn on regional failover for an environment: a standby of its Postgres database and every " +
+        "app in the other region, and copies of the project's buckets (all of its home-region buckets " +
+        "unless `buckets` names some), set up in the background. Needs the project's Enterprise plan; " +
+        "the standby bills as usage (see standbyMonthlyKobo from get_failover) and bucket copies as " +
+        "storage. Billable: requires confirm=true; without it the call returns the cost and changes nothing.",
+      inputSchema: {
+        environmentId: z.string().min(1).describe("Environment id, from get_project."),
+        buckets: z
+          .array(z.string().min(1))
+          .optional()
+          .describe("The project's buckets to copy. Omit for every one in the home region."),
+        confirm: confirmField("turning failover on and paying for the standby"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ environmentId, buckets, confirm }) =>
+      await run(async () => {
+        if (confirm !== true) {
+          const failover = await getEnvironmentFailover(environmentId);
+          return fail(
+            "Refusing to turn failover on without confirm: true. The standby costs " +
+              `${formatNaira(failover.standbyMonthlyKobo)}/month, billed as usage` +
+              (failover.blockers.length > 0 ? `; it cannot be turned on yet: ${failover.blockers.join("; ")}` : "") +
+              ". Confirm with the user, then call turn_on_failover again with confirm: true.",
+          );
+        }
+        return ok({ ok: true, failover: await turnOnFailover(environmentId, buckets) });
+      }),
+  );
+
+  server.registerTool(
+    "turn_off_failover",
+    {
+      title: "Turn off regional failover",
+      description:
+        "Turn off an environment's regional failover: copying stops and the standby database and apps " +
+        "are deleted; bucket copies stay. Refused while the environment runs from its standby region " +
+        "(switch back first). Destructive: requires confirm=true.",
+      inputSchema: {
+        environmentId: z.string().min(1).describe("Environment id, from get_project."),
+        confirm: confirmField("deleting the standby"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ environmentId, confirm }) =>
+      await run(async () => {
+        if (confirm !== true) {
+          return fail(
+            "Refusing to turn failover off without confirm: true: the standby database and apps are " +
+              "deleted. Confirm with the user, then call turn_off_failover again with confirm: true.",
+          );
+        }
+        await turnOffFailover(environmentId);
+        return ok({ ok: true, environmentId, failover: "off" });
+      }),
+  );
+
+  server.registerTool(
+    "update_failover_settings",
+    {
+      title: "Change when an environment fails over by itself",
+      description:
+        "Automatic failover on or off, and what counts as too slow: p95 response time over " +
+        "slowThresholdMs (500–60000) for slowWindowSeconds (60–3600). Omitted fields keep their value. " +
+        "A planned switch is always possible either way. Not billable.",
+      inputSchema: {
+        environmentId: z.string().min(1).describe("Environment id, from get_project."),
+        autoFailover: z.boolean().optional(),
+        slowThresholdMs: z.number().int().min(500).max(60_000).optional(),
+        slowWindowSeconds: z.number().int().min(60).max(3600).optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ environmentId, autoFailover, slowThresholdMs, slowWindowSeconds }) =>
+      await run(async () => {
+        const settings: FailoverSettings = {};
+        if (autoFailover !== undefined) settings.autoFailover = autoFailover;
+        if (slowThresholdMs !== undefined) settings.slowThresholdMs = slowThresholdMs;
+        if (slowWindowSeconds !== undefined) settings.slowWindowSeconds = slowWindowSeconds;
+        if (Object.keys(settings).length === 0) {
+          return fail("Nothing to change: pass autoFailover, slowThresholdMs or slowWindowSeconds.");
+        }
+        return ok({ ok: true, failover: await updateFailover(environmentId, settings) });
+      }),
+  );
+
+  server.registerTool(
+    "switch_failover_region",
+    {
+      title: "Switch a service to its standby region, or back",
+      description:
+        "A planned move of a protected service to its standby region, or back home, with no data lost: " +
+        "writes pause while the standby catches up, then it takes over. Runs in the background; poll " +
+        "get_service_failover. Check canSwitch there first. Disruptive: requires confirm=true.",
+      inputSchema: {
+        serviceId: z.string().min(1).describe("Service id, from get_project."),
+        confirm: confirmField("pausing writes and moving the service to the other region"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ serviceId, confirm }) =>
+      await run(async () => {
+        if (confirm !== true) {
+          return fail(
+            "Refusing to switch regions without confirm: true: writes pause while it runs. Confirm with " +
+              "the user, then call switch_failover_region again with confirm: true.",
+          );
+        }
+        return ok({ ok: true, serviceId, failover: await switchServiceFailover(serviceId) });
+      }),
+  );
+
+  server.registerTool(
+    "add_failover_bucket",
+    {
+      title: "Copy one more bucket to the standby region",
+      description:
+        "For an environment with failover on: start copying one more of the project's buckets to the " +
+        "standby region. The bucket must be on the project first (set_bucket_project). The copy keeps " +
+        "the bucket's access and bills as storage.",
+      inputSchema: {
+        environmentId: z.string().min(1).describe("Environment id, from get_project."),
+        bucket: z.string().min(1).describe("One of the project's buckets."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ environmentId, bucket }) =>
+      await run(async () => ok({ ok: true, failover: await addFailoverBucket(environmentId, bucket) })),
+  );
+
+  server.registerTool(
+    "remove_failover_bucket",
+    {
+      title: "Stop copying a bucket to the standby region",
+      description:
+        "Stop copying a bucket. Both copies are kept; nothing is deleted. Refused while the environment " +
+        "runs from its standby region.",
+      inputSchema: {
+        environmentId: z.string().min(1).describe("Environment id, from get_project."),
+        bucket: z.string().min(1).describe("A bucket failover copies now."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ environmentId, bucket }) =>
+      await run(async () => ok({ ok: true, failover: await removeFailoverBucket(environmentId, bucket) })),
+  );
+
+  server.registerTool(
+    "list_buckets",
+    {
+      title: "List buckets",
+      description:
+        "A workspace's buckets in one region (the workspace default unless region is given): name, " +
+        "region, access (PRIVATE or PUBLIC_READ) and public URL. Read-only.",
+      inputSchema: {
+        workspaceId: bucketTarget.workspaceId,
+        projectId: bucketTarget.projectId,
+        region: bucketTarget.region,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ workspaceId, projectId, region }) =>
+      await run(async () => {
+        const buckets = await listBuckets(await workspaceFor(workspaceId, projectId), region);
+        return ok({ count: buckets.length, buckets });
+      }),
+  );
+
+  server.registerTool(
+    "set_bucket_project",
+    {
+      title: "Put a bucket on a project",
+      description:
+        "Put a bucket on a project's bill — which is also what lets that project's regional failover " +
+        "copy it — or take it off with targetProjectId: null. Costs from now on move; past months do not.",
+      inputSchema: {
+        ...bucketTarget,
+        targetProjectId: z
+          .string()
+          .uuid()
+          .nullable()
+          .describe("The project to put the bucket on, or null to take it off any project."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ bucket, workspaceId, projectId, region, targetProjectId }) =>
+      await run(async () => {
+        const workspace = await workspaceFor(workspaceId, projectId ?? targetProjectId ?? undefined);
+        return ok({ ok: true, ...(await setBucketProject(workspace, bucket, targetProjectId, region)) });
+      }),
+  );
+
+  server.registerTool(
+    "get_bucket_edge",
+    {
+      title: "Get a bucket's Nigerian Edge",
+      description:
+        "A bucket's Nigerian Edge: whether its project may use it (and why not), edge and image " +
+        "optimisation on or off, the edge URL, image widths, caps, and this month's traffic and resizes. " +
+        "Read-only.",
+      inputSchema: bucketTarget,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ bucket, workspaceId, projectId, region }) =>
+      await run(async () => ok(await getBucketEdge(await workspaceFor(workspaceId, projectId), bucket, region))),
+  );
+
+  server.registerTool(
+    "set_bucket_edge",
+    {
+      title: "Change a bucket's Nigerian Edge",
+      description:
+        "Switch the Nigerian Edge and image optimisation on or off for a public bucket, or change its " +
+        "caps. Omitted fields keep their value. Needs the project's Enterprise plan or the Nigerian Edge " +
+        "add-on; traffic and resizes past what is included bill as usage, up to the caps set here.",
+      inputSchema: {
+        ...bucketTarget,
+        edgeEnabled: z.boolean().optional().describe("Serve the bucket through the edge. Public buckets only."),
+        imagesEnabled: z.boolean().optional().describe("Resize images at /_img/w=<width>/<key>. Needs the edge on."),
+        resizeCap: z.number().int().min(1000).max(10_000_000).optional().describe("Most resizes a calendar month."),
+        trafficCapGb: z.number().min(0).optional().describe("Most edge traffic a calendar month, in GB; 0 removes it."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ bucket, workspaceId, projectId, region, edgeEnabled, imagesEnabled, resizeCap, trafficCapGb }) =>
+      await run(async () => {
+        const settings: BucketEdgeSettings = {};
+        if (edgeEnabled !== undefined) settings.edgeEnabled = edgeEnabled;
+        if (imagesEnabled !== undefined) settings.imagesEnabled = imagesEnabled;
+        if (resizeCap !== undefined) settings.resizeCap = resizeCap;
+        if (trafficCapGb !== undefined) settings.trafficCapGb = trafficCapGb;
+        if (Object.keys(settings).length === 0) {
+          return fail("Nothing to change: pass edgeEnabled, imagesEnabled, resizeCap or trafficCapGb.");
+        }
+        const workspace = await workspaceFor(workspaceId, projectId);
+        return ok({ ok: true, edge: await setBucketEdge(workspace, bucket, settings, region) });
+      }),
+  );
+
+  server.registerTool(
+    "purge_bucket_edge",
+    {
+      title: "Clear a bucket's Nigerian Edge cache",
+      description: "Clear a bucket's edge cache: the next request for every file fetches it from storage again.",
+      inputSchema: bucketTarget,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ bucket, workspaceId, projectId, region }) =>
+      await run(async () =>
+        ok({ ok: true, edge: await purgeBucketEdge(await workspaceFor(workspaceId, projectId), bucket, region) }),
+      ),
   );
 
   return server;
