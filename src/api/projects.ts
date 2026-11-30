@@ -13,6 +13,7 @@ import type {
   ProjectWithTeam,
   ServiceConnection,
   ServiceSummary,
+  ServiceTier,
   ServiceType,
   Team,
 } from "./types.js";
@@ -221,6 +222,41 @@ export interface ServiceDetail extends ServiceSummary {
 }
 
 /** One service, used to report which environment a deploy will land in. */
+/** What a resize answers: the service at its new size. */
+export interface ResizedService {
+  id: string;
+  name: string;
+  type: ServiceType;
+  tier: ServiceTier | null;
+  memoryMb: number | null;
+  cpuMillicores: number | null;
+}
+
+/**
+ * Changes a service's size, as Settings → Size does in the dashboard: billed
+ * at the new size from now, and applied at once (an app or worker redeploys,
+ * a database restarts). Requires ADMIN.
+ */
+export async function resizeService(serviceId: string, tier: ServiceTier): Promise<ResizedService> {
+  return toResized(await authed<V1Service>("PUT", `/services/${seg(serviceId)}/size`, { body: { tier } }));
+}
+
+/** A service's current size, in one request. */
+export async function getServiceSize(serviceId: string): Promise<ResizedService> {
+  return toResized(await authed<V1Service>("GET", `/services/${seg(serviceId)}`));
+}
+
+function toResized(service: V1Service): ResizedService {
+  return {
+    id: service.id,
+    name: service.name,
+    type: service.type,
+    tier: service.tier ?? null,
+    memoryMb: service.memoryMb ?? null,
+    cpuMillicores: service.cpuMillicores ?? null,
+  };
+}
+
 export async function getService(serviceId: string): Promise<ServiceDetail> {
   const service = await authed<V1Service>("GET", `/services/${seg(serviceId)}`);
   const environment = await findEnvironment(service.environmentId);
