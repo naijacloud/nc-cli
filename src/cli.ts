@@ -358,9 +358,10 @@ Enterprise options
   --service <name|id>          failover status/switch: one service's protection
   --buckets <a,b>              failover on: the buckets to copy (default: every
                                one of the project's buckets in its home region)
-  --auto / --no-auto           failover set: move by itself when the serving
-                               region is down or too slow
-  --slow-ms <500-60000>        failover set: p95 response time that is too slow
+  --auto / --no-auto           failover set: move by itself once the serving
+                               region has been down for 15 minutes (never
+                               because it is slow)
+  --slow-ms <500-60000>        failover set: p95 shown as slow in status
   --slow-window <60-3600>      failover set: ...for this many seconds
   --team <name|id>             buckets: the workspace (default: --project's, or
                                your only one). ls --project lists only the

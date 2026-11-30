@@ -3,7 +3,8 @@
  *
  * Failover keeps a standby of an environment's Postgres database and of every
  * app in it in the other region, plus copies of the project's buckets, and
- * moves there when the home region is down or too slow (or when asked). It
+ * moves there once the serving region has been down for 15 minutes (or when
+ * asked); slowness never moves it. It
  * needs the project's Enterprise plan, and the standby bills as usage.
  *
  * It is an environment's, so most subcommands take `--env`. A move is a
@@ -79,7 +80,7 @@ function protectionEntries(protection: ServiceFailover): DetailEntry[] {
     ["standby", `${protection.standbyRegion} (${protection.standbyRegionKey})`],
     ["standby lag", lag(protection.lagSeconds)],
     ["auto failover", protection.autoFailover ? "on" : "off"],
-    ["too slow", `p95 over ${protection.slowThresholdMs} ms for ${protection.slowWindowSeconds}s`],
+    ["slow (shown only)", `p95 over ${protection.slowThresholdMs} ms for ${protection.slowWindowSeconds}s; never moves it`],
     ["can switch", protection.canSwitch ? "yes" : "no"],
     ["last failover", formatWhen(protection.lastFailoverAt)],
   ];
