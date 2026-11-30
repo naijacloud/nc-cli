@@ -1212,8 +1212,9 @@ export function createServer(): McpServer {
     {
       title: "Change when an environment fails over by itself",
       description:
-        "Automatic failover on or off, and what counts as too slow: p95 response time over " +
-        "slowThresholdMs (500–60000) for slowWindowSeconds (60–3600). Omitted fields keep their value. " +
+        "Automatic failover on or off. It moves only after the serving region has been down for 15 " +
+        "minutes, never because it is slow; slowThresholdMs (500–60000) and slowWindowSeconds (60–3600) " +
+        "only set what the status reports as slow. Omitted fields keep their value. " +
         "A planned switch is always possible either way. Not billable.",
       inputSchema: {
         environmentId: z.string().min(1).describe("Environment id, from get_project."),

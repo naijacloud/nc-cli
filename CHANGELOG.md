@@ -7,6 +7,24 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-11-30
+
+### Added
+
+- `services resize <name|id> --tier <starter|pro|pro-max|pro-ultra>` (alias
+  `services size`): change an existing service's size, as Settings → Size
+  does in the dashboard. Billed at the new size from now; an app or worker
+  redeploys at once and a database restarts. Needs an API with
+  `PUT /v1/services/{id}/size`.
+- MCP tool `resize_service` (needs `confirm: true`; without it, it returns
+  the new size's price and changes nothing).
+
+### Changed
+
+- Failover help and MCP text: automatic failover moves only after the serving
+  region has been down for 15 minutes, never because it is slow. `--slow-ms`
+  and `--slow-window` now only set what `failover status` shows as slow.
+
 ## [1.12.0] - 2026-11-30
 
 ### Added
