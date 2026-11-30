@@ -17,6 +17,7 @@ import type {
   MonorepoStrategy,
   Project,
   ServiceSummary,
+  ServiceTier,
   ServiceType,
   SourceType,
   Team,
@@ -82,6 +83,9 @@ export interface V1Service {
   source: V1ServiceSource;
   build: V1ServiceBuild;
   health: string;
+  tier?: ServiceTier | null;
+  memoryMb?: number;
+  cpuMillicores?: number;
   createdAt: string;
   updatedAt: string;
 }

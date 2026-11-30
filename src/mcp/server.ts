@@ -46,6 +46,9 @@ import {
   getDeploymentLogs,
   getProject,
   getService,
+  getServiceTierPrices,
+  resizeService,
+  getServiceSize,
   listDeploymentsByProject,
   listDeploymentsByService,
   listDomainsByProject,
@@ -68,7 +71,7 @@ import { deployFunction } from "../commands/functions.js";
 import { DOWNGRADE_WARNING } from "../commands/plan.js";
 import { pickSource } from "../commands/services.js";
 import { getServiceRequests } from "../api/requests.js";
-import { appTierOrFree, formatNaira, parseTier } from "../tiers.js";
+import { appTierOrFree, familyOf, formatMonthly, formatNaira, parseTier, pricesFor, tierLabel } from "../tiers.js";
 
 const SERVER_NAME = "naijacloud";
 const SERVER_VERSION = CLIENT_VERSION;
@@ -1013,6 +1016,43 @@ export function createServer(): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ projectId }) => await run(async () => ok(await getProjectAddons(projectId))),
+  );
+
+  server.registerTool(
+    "resize_service",
+    {
+      title: "Change a service's size",
+      description:
+        "Change an existing app, worker, cron job or database to another size, as Settings → Size does " +
+        "in the dashboard. Sizes: starter (512 MB; dev for a database), pro (1 GB), pro-max (2 GB), " +
+        "pro-ultra (4 GB; not for Redis/Valkey). Billed hourly at the new size from now; an app or worker " +
+        "redeploys at once and a database restarts. Requires workspace ADMIN. Billable: requires " +
+        "confirm=true; without it the call returns the new size's price and changes nothing.",
+      inputSchema: {
+        serviceId: z.string().min(1).describe("Service id, from list_services or get_project."),
+        tier: z.string().min(1).describe("starter | dev | pro | pro-max | pro-ultra"),
+        confirm: confirmField("the new size, its monthly price and the restart"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ serviceId, tier: raw, confirm }) =>
+      await run(async () => {
+        const service = await getServiceSize(serviceId);
+        const family = familyOf(service.type);
+        const tier = parseTier(raw, family);
+        if (confirm !== true) {
+          // The price is shown when the catalog answers; never a reason to fail.
+          const row = await getServiceTierPrices()
+            .then((all) => pricesFor(all, service.type).find((entry) => entry.tier === tier))
+            .catch(() => undefined);
+          return fail(
+            `Refusing to resize ${service.name} to ${tierLabel(tier, family)} without confirm: true. ` +
+              (row ? `It costs ${formatMonthly(row.priceKobo, row.currency)}, billed hourly. ` : "") +
+              "It restarts the service. Confirm with the user, then call resize_service again with confirm: true.",
+          );
+        }
+        return ok(await resizeService(serviceId, tier));
+      }),
   );
 
   server.registerTool(

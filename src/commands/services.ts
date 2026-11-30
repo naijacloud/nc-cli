@@ -16,6 +16,8 @@ import {
   getService,
   listDeploymentsByService,
   listMyServices,
+  resizeService,
+  getServiceSize,
 } from "../api/index.js";
 import type {
   DeploymentStatus,
@@ -28,7 +30,7 @@ import type {
 import { printDetail, printJson, printTable } from "../output.js";
 import { programName } from "../program-name.js";
 import { write } from "../terminal.js";
-import { appTierOrFree, isFreeSlotTaken } from "../tiers.js";
+import { appTierOrFree, familyOf, isFreeSlotTaken, parseTier, tierChoices, tierLabel } from "../tiers.js";
 import { collectEnvVars } from "./env-import.js";
 import { resolveEnvironment, resolveProjectId, resolveServiceId } from "./resolve.js";
 import { describeSize, loadPrices, paidSizeLines } from "./size.js";
@@ -120,6 +122,43 @@ export async function servicesShow(reference: string, options: ServicesOptions):
     ["start", service.startCommand ?? undefined],
     ["preview env", service.isPreview ? "yes" : undefined],
   ]);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Resize                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export interface ServicesResizeOptions {
+  tier?: string | undefined;
+  json: boolean;
+}
+
+/**
+ * `services resize <name|id> --tier pro-max`: the dashboard's Settings → Size.
+ * Billed at the new size from now; an app or worker redeploys at once and a
+ * database restarts, which the summary says before anything else is printed.
+ */
+export async function servicesResize(reference: string, options: ServicesResizeOptions): Promise<void> {
+  const serviceId = await resolveServiceId(reference);
+  const before = await getServiceSize(serviceId);
+  const family = familyOf(before.type);
+  if (!options.tier) {
+    throw new Error(`Name the size with --tier <${tierChoices(family)}>.`);
+  }
+  const tier = parseTier(options.tier, family);
+  const prices = await loadPrices(before.type);
+  const resized = await resizeService(serviceId, tier);
+
+  if (options.json) {
+    printJson(resized);
+    return;
+  }
+  const memory = resized.memoryMb ? ` (${resized.memoryMb >= 1024 ? `${resized.memoryMb / 1024} GB` : `${resized.memoryMb} MB`})` : "";
+  const applies = family === "data" ? "The database restarts at the new size." : "It redeploys at the new size now.";
+  write(
+    `${resized.name} is now ${tierLabel(tier, family)}${memory}. ${applies}\n` +
+      `  ${describeSize(tier, before.type, prices)}\n`,
+  );
 }
 
 /* -------------------------------------------------------------------------- */

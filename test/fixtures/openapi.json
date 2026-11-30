@@ -1276,7 +1276,7 @@
         ]
       },
       "patch": {
-        "description": "Automatic failover on or off, and the response time and duration that count as too slow. Omitted fields keep their value. Requires ADMIN.",
+        "description": "Automatic failover on or off (it moves after 15 minutes down, never for slowness), and the response time and duration reported as slow. Omitted fields keep their value. Requires ADMIN.",
         "operationId": "Failover_update",
         "parameters": [
           {
@@ -5104,6 +5104,63 @@
           }
         ],
         "summary": "Remove one secret file by path",
+        "tags": [
+          "Services"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/size": {
+      "put": {
+        "description": "The same change as Settings → Size in the dashboard: billed at the new size from now and applied right away (an app or worker redeploys at the new size, a database restarts with it). Refused when the wallet cannot cover a day at the new size, or when the region has no room for it. Requires ADMIN.",
+        "operationId": "Services_resize",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1ResizeServiceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Service"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a service's size",
         "tags": [
           "Services"
         ]
@@ -13411,6 +13468,27 @@
           "data"
         ]
       },
+      "V1ResizeServiceBody": {
+        "type": "object",
+        "properties": {
+          "tier": {
+            "description": "The size: STARTER (Starter, 512 MB / 0.5 vCPU), STANDARD (Pro, 1 GB / 1 vCPU), PRO (Pro Max, 2 GB / 2 vCPU), PRO_PLUS (Pro Ultra, 4 GB / 2 vCPU). Sets the memory and CPU of that size.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceTier"
+              }
+            ]
+          },
+          "storageLimitMb": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Databases only: the storage quota in MB. Left out, the size's default quota applies (an existing larger quota is kept)."
+          }
+        },
+        "required": [
+          "tier"
+        ]
+      },
       "V1Restore": {
         "type": "object",
         "properties": {
@@ -13838,11 +13916,11 @@
           },
           "autoFailover": {
             "type": "boolean",
-            "description": "Moves by itself when the serving region is down or too slow."
+            "description": "Moves by itself only after the serving region has been down for 15 minutes. Slowness never moves it."
           },
           "slowThresholdMs": {
             "type": "number",
-            "description": "\"Too slow\": p95 response time in ms."
+            "description": "\"Slow\": p95 response time in ms. Reported in the status only; it never moves anything."
           },
           "slowWindowSeconds": {
             "type": "number",
@@ -14803,13 +14881,13 @@
         "properties": {
           "autoFailover": {
             "type": "boolean",
-            "description": "Move by itself when the serving region is down or too slow. A planned switch is always possible."
+            "description": "Move by itself after the serving region has been down for 15 minutes. Slowness never moves it. A planned switch is always possible."
           },
           "slowThresholdMs": {
             "type": "number",
             "minimum": 500,
             "maximum": 60000,
-            "description": "\"Too slow\": the p95 response time in ms."
+            "description": "\"Slow\": the p95 response time in ms. Reported in the status only; it never moves anything."
           },
           "slowWindowSeconds": {
             "type": "number",

@@ -63,7 +63,7 @@ const GROUPS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, st
     [
       ["projects ls|show|create", "Projects, environments and their services"],
       ["environments ls|create|rm", "Environments inside a project"],
-      ["services ls|show|create", "Services this account can reach"],
+      ["services ls|show|create|resize", "Services this account can reach"],
       ["deployments ls|show|logs", "Deployment history and build output"],
       ["logs [service] [-f]", "A service's runtime logs; -f keeps following"],
       ["requests [service]", "A web service's recent requests and what it answered"],
@@ -219,6 +219,11 @@ Services create options
   sizes with their prices — pass one with --tier. A free web service sleeps
   after 15 minutes without visitors and wakes on the next visit; paid sizes
   never sleep.
+
+  \`services resize <name|id> --tier <size>\` changes an existing service's size,
+  as Settings → Size does in the dashboard: pro (1 GB), pro-max (2 GB),
+  pro-ultra (4 GB). It is billed at the new size from now; an app or worker
+  redeploys at once and a database restarts. Requires admin on the workspace.
 
 Env options
   --reveal                     Print values, which are masked by default
@@ -562,7 +567,7 @@ const COMMANDS: Record<string, CommandSpec> = {
     ],
     maxPositionals: 2,
     synopsis:
-      "services ls [--project <p>] | show <name|id> | create <name> --env <project/environment> <source> [options]",
+      "services ls [--project <p>] | show <name|id> | create <name> --env <project/environment> <source> [options] | resize <name|id> --tier <size>",
     sections: ["Resource options", "Services create options"],
   },
   deployments: {
@@ -1148,7 +1153,7 @@ async function main(): Promise<void> {
 
     case "services": {
       const { flags, positionals } = parsed;
-      const { servicesCreate, servicesList, servicesShow } = await import(
+      const { servicesCreate, servicesList, servicesResize, servicesShow } = await import(
         "./commands/services.js"
       );
       const options = { json: flags.has("json"), project: value(flags, "project") };
@@ -1197,8 +1202,15 @@ async function main(): Promise<void> {
             },
           );
           return;
+        case "resize":
+        case "size":
+          await servicesResize(
+            required(positionals[1], "A service", "services resize <name|id> --tier <size>"),
+            { tier: value(flags, "tier"), json: flags.has("json") },
+          );
+          return;
         default:
-          throw unknownSubcommand("services", positionals[0], ["ls", "show", "create"]);
+          throw unknownSubcommand("services", positionals[0], ["ls", "show", "create", "resize"]);
       }
     }
 

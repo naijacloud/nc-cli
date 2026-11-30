@@ -648,3 +648,72 @@ test("buckets edge --on --off and a stray action are usage errors", () => {
   assert.match(stray.err, /Use purge/);
   assert.equal(cli(["failover", "buckets", "copy", "media"]).code, 2);
 });
+
+// Resizing a service (Settings → Size) from the CLI and MCP.
+const worker = (overrides = {}) => ({
+  id: SERVICE,
+  environmentId: ENV,
+  name: "product-worker",
+  type: "WORKER",
+  status: "ACTIVE",
+  url: null,
+  isStatic: false,
+  source: { type: "GITHUB" },
+  build: {},
+  health: "HEALTHY",
+  tier: "STANDARD",
+  memoryMb: 1024,
+  cpuMillicores: 1000,
+  createdAt: "",
+  updatedAt: "",
+  ...overrides,
+});
+
+test("services resize --tier pro-max PUTs the API's PRO to the size route", async () => {
+  const { servicesResize } = await import("../build/commands/services.js");
+  const result = await run(
+    [
+      ["GET", /^\/services\/[^/]+$/, worker()],
+      ["PUT", /\/size$/, worker({ tier: "PRO", memoryMb: 2048, cpuMillicores: 2000 })],
+    ],
+    () => servicesResize(SERVICE, { tier: "pro-max", json: false }),
+  );
+  assert.equal(result.error, undefined);
+  const [put] = writes(result.sent);
+  assert.equal(put.path, `/services/${SERVICE}/size`);
+  assert.deepEqual(put.body, { tier: "PRO" });
+  assert.match(result.err, /Pro Max \(2 GB\).*redeploys/s);
+});
+
+test("services resize without --tier names the sizes and sends nothing", async () => {
+  const { servicesResize } = await import("../build/commands/services.js");
+  const result = await run(
+    [["GET", /^\/services\/[^/]+$/, worker()]],
+    () => servicesResize(SERVICE, { tier: undefined, json: false }),
+  );
+  assert.match(result.error?.message ?? "", /--tier <free\|starter\|pro\|pro-max\|pro-ultra>/);
+  assert.deepEqual(writes(result.sent), []);
+});
+
+test("MCP resize_service without confirm changes nothing; with confirm it PUTs the size", async () => {
+  const refused = await callTool([["GET", /^\/services\/[^/]+$/, worker()]], "resize_service", {
+    serviceId: SERVICE,
+    tier: "pro-max",
+    confirm: false,
+  });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.result.content[0].text, /Pro Max without confirm/);
+  assert.deepEqual(writes(refused.sent), []);
+
+  const done = await callTool(
+    [
+      ["GET", /^\/services\/[^/]+$/, worker()],
+      ["PUT", /\/size$/, worker({ tier: "PRO", memoryMb: 2048 })],
+    ],
+    "resize_service",
+    { serviceId: SERVICE, tier: "pro-max", confirm: true },
+  );
+  assert.notEqual(done.result.isError, true);
+  assert.deepEqual(writes(done.sent)[0].body, { tier: "PRO" });
+  assert.equal(JSON.parse(done.result.content[0].text).memoryMb, 2048);
+});
