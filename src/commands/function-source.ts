@@ -147,7 +147,7 @@ export function isExcluded(relativePath: string): boolean {
 }
 
 /** Every regular file under `root`, as forward-slashed paths relative to it, sorted. */
-function walk(root: string): string[] {
+export function walk(root: string): string[] {
   const found: string[] = [];
   const visit = (dir: string, prefix: string): void => {
     for (const entry of readdirSync(dir).sort()) {

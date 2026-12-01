@@ -7,6 +7,23 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- `import supabase`: move a Supabase project (Postgres, auth users, storage,
+  Edge Functions) onto a NaijaCloud backend. A dry run by default that prints
+  what it found — tables with row estimates and policies, auth users and
+  providers, storage, functions, extensions, what cannot move — and `--apply`
+  imports it (`--name`, `--region`, `--tier`, `--rewrite-storage-urls`,
+  `--env-target`, `--functions`), printing each step. The direct host and the
+  Transaction pooler are refused before anything is sent. Also `import
+  supabase status <id>` and `import supabase retry <id> <itemKey>`. Needs an
+  API with `/v1/supabase-imports`.
+- `backend list|create|keys|open|delete`. The service-role key is printed
+  only with `--show-secret` or `--json`. Needs an API with `/v1/backends`
+  (provisional).
+- MCP tools `create_backend` (needs `confirm: true`), `get_backend_keys` and
+  `import_supabase_dry_run` (never starts an import).
+
 ## [1.13.0] - 2026-11-30
 
 ### Added
