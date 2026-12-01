@@ -18,9 +18,10 @@ are described by their GitHub release notes.
   Transaction pooler are refused before anything is sent. Also `import
   supabase status <id>` and `import supabase retry <id> <itemKey>`. Needs an
   API with `/v1/supabase-imports`.
-- `backend list|create|keys|open|delete`. The service-role key is printed
-  only with `--show-secret` or `--json`. Needs an API with `/v1/backends`
-  (provisional).
+- `backend list|create|keys|open|delete`. `--region` and `--tier` are
+  optional (the API picks defaults). The keys come with the backend; the
+  service-role key is printed only with `--show-secret` or `--json`, and only
+  a workspace admin can read it. Needs an API with `/v1/backends`.
 - MCP tools `create_backend` (needs `confirm: true`), `get_backend_keys` and
   `import_supabase_dry_run` (never starts an import).
 

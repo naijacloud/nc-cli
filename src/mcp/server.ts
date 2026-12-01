@@ -1434,19 +1434,19 @@ export function createServer(): McpServer {
       title: "Create a backend",
       description:
         "Create a NaijaCloud backend in a project environment: a Postgres database with auth, " +
-        "storage and keys in front of it, the shape a Supabase client expects. Created at the Free " +
-        "size unless tier names a paid one. template seeds it: EMPTY, PAYSTACK, FLUTTERWAVE or " +
+        "storage and keys in front of it, the shape a Supabase client expects. region and tier are " +
+        "optional (the API picks defaults). template seeds it: EMPTY, PAYSTACK, FLUTTERWAVE or " +
         "WHATSAPP. Side effect: creates a real backend and its database. Requires confirm=true. " +
-        "Returns the backend with its URL and anon key; get_backend_keys returns the service-role key.",
+        "Returns the backend (state PROVISIONING at first) with its URL and anon key.",
       inputSchema: {
         projectId: z.string().min(1).describe("Project id, from list_projects."),
         environmentId: z.string().min(1).describe("Environment id in that project (get_project lists them)."),
         name: z.string().min(1).describe("Backend name."),
-        region: z.string().min(1).describe("Region key, e.g. af-west or eu-west."),
+        region: z.string().min(1).optional().describe("Region key; omitted, the API picks one."),
         tier: z
           .enum(["free", "dev", "pro", "pro-max", "pro-ultra"])
-          .default("free")
-          .describe("Size. Free unless a paid size is named; prices at naijacloud.com/pricing."),
+          .optional()
+          .describe("Database size; omitted, the API default. Prices at naijacloud.com/pricing."),
         template: z.enum(BACKEND_TEMPLATES as [string, ...string[]]).default("EMPTY").describe("What it starts with."),
         confirm: z.boolean().describe("Must be true: this creates a backend and its database."),
       },
@@ -1462,7 +1462,7 @@ export function createServer(): McpServer {
           environmentId: input.environmentId,
           name: input.name,
           region: input.region,
-          tier: parseTier(input.tier, "data"),
+          tier: input.tier ? parseTier(input.tier, "data") : undefined,
           template: input.template as (typeof BACKEND_TEMPLATES)[number],
         });
         return ok({ created: true, backend });
@@ -1474,7 +1474,8 @@ export function createServer(): McpServer {
     {
       title: "Get a backend's keys",
       description:
-        "A backend's URL, anon key and service-role key (and JWT secret when the API returns it). " +
+        "A backend's URL, anon key and service-role key, read from the backend itself. The " +
+        "service-role key is null unless the API key belongs to a workspace admin. " +
         "The service-role key bypasses row-level security: use it only in server-side code and " +
         "environment variables, never in a browser app or a commit, and do not repeat it to the " +
         "user unless they asked for it. Read-only.",
@@ -1488,7 +1489,10 @@ export function createServer(): McpServer {
         const keys = await getBackendKeys(backendId);
         return ok({
           ...keys,
-          warning: "serviceRoleKey bypasses row-level security. Keep it server-side and out of git.",
+          warning:
+            keys.serviceRoleKey === null
+              ? "serviceRoleKey is null: only a workspace admin may read it."
+              : "serviceRoleKey bypasses row-level security. Keep it server-side and out of git.",
         });
       }),
   );

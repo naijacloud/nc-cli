@@ -1834,7 +1834,7 @@ async function main(): Promise<void> {
           return;
         case "create":
           await backends.backendCreate({
-            project: required(project, "--project", "backend create --project <p> --name <n> --region <r>"),
+            project: required(project, "--project", "backend create --project <p> --name <n> [--region <r>]"),
             environment: value(flags, "environment"),
             name: value(flags, "name"),
             region: value(flags, "region"),

@@ -3,7 +3,7 @@
  *
  * A backend is a NaijaCloud database with auth, storage and keys in front of
  * it, the shape a Supabase client expects. The `/v1` routes behind these
- * commands are provisional (see src/api/backends.ts).
+ * commands are listed in src/api/backends.ts.
  *
  * A backend is named or referenced by id. A name is looked up in `--project`,
  * because backend names are only unique inside a project.
@@ -17,8 +17,8 @@ import {
   createBackend,
   deleteBackend,
   getBackend,
-  getBackendKeys,
   getProjectTree,
+  keysOf,
   listBackends,
 } from "../api/index.js";
 import type { Backend, BackendTemplate, ServiceTier } from "../api/index.js";
@@ -136,8 +136,7 @@ export interface BackendCreateOptions {
 export async function backendCreate(options: BackendCreateOptions): Promise<void> {
   // Local checks first: a typo costs nothing.
   if (!options.name?.trim()) throw new Error("--name is required.");
-  if (!options.region?.trim()) throw new Error("--region is required (for example af-west or eu-west).");
-  let tier: ServiceTier = "FREE";
+  let tier: ServiceTier | undefined;
   if (options.tier !== undefined) {
     try {
       tier = parseTier(options.tier, "data");
@@ -167,7 +166,7 @@ export async function backendCreate(options: BackendCreateOptions): Promise<void
     projectId,
     environmentId,
     name: options.name.trim(),
-    region: options.region.trim(),
+    region: options.region?.trim() || undefined,
     tier,
     template,
   });
@@ -188,7 +187,8 @@ export async function backendKeys(
   options: { project: string | undefined; showSecret: boolean; json: boolean },
 ): Promise<void> {
   const { backend } = await resolveBackend(reference, options.project);
-  const keys = await getBackendKeys(backend.id);
+  // The keys come with the backend; the service-role key only for an admin.
+  const keys = keysOf(backend);
   if (options.json) {
     write("The service-role key bypasses row-level security: keep it server-side and out of git.\n");
     printJson(keys);
@@ -198,9 +198,12 @@ export async function backendKeys(
     ["URL", keys.url],
     ["Anon key", keys.anonKey],
   ];
-  if (options.showSecret) entries.push(["Service-role key", keys.serviceRoleKey]);
+  if (options.showSecret) entries.push(["Service-role key", keys.serviceRoleKey ?? "(admins only)"]);
+  if (keys.keysRotatedAt) entries.push(["Rotated", formatWhen(keys.keysRotatedAt)]);
   printDetail(entries);
-  if (options.showSecret) {
+  if (keys.serviceRoleKey === null) {
+    write("\nOnly a workspace admin can read the service-role key.\n");
+  } else if (options.showSecret) {
     write("\nThe service-role key is secret: it bypasses row-level security. Keep it server-side and out of git.\n");
   } else {
     write(`\nThe service-role key is hidden. It is secret; print it with --show-secret.\n`);

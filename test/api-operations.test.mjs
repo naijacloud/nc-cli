@@ -34,22 +34,10 @@ const ROUTES = Object.entries(openapi.paths).map(([route, operations]) => ({
 
 /**
  * Routes the CLI already calls but the API has not shipped yet, as
- * `METHOD /path/{id}`. The Supabase import routes (workstream E) and the
- * backends routes, which are provisional, are being built in the control plane
- * alongside this CLI. Remove an entry as soon as its route is in the OpenAPI
+ * `METHOD /path/{id}`. Remove an entry as soon as its route is in the OpenAPI
  * snapshot; the test below fails on a stale entry so that cannot be forgotten.
  */
-const PENDING = new Set([
-  "POST /supabase-imports",
-  "GET /supabase-imports/{id}",
-  "POST /supabase-imports/{id}/start",
-  "POST /supabase-imports/{id}/retry",
-  "GET /projects/{id}/backends",
-  "POST /backends",
-  "GET /backends/{id}",
-  "GET /backends/{id}/keys",
-  "DELETE /backends/{id}",
-]);
+const PENDING = new Set([]);
 const PENDING_PATTERNS = [...PENDING].map((key) => {
   const [method, route] = key.split(" ");
   return { method, pattern: new RegExp(`^${route.replace(/\{[^}]+\}/g, "[^/]+")}$`) };
