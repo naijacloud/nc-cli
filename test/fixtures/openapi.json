@@ -97,6 +97,983 @@
         ]
       }
     },
+    "/v1/backends": {
+      "post": {
+        "description": "Check `state`: ACTIVE, or FAILED with `error`.",
+        "operationId": "Backends_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1CreateBackendBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a Postgres database and a Backend on it",
+        "tags": [
+          "Backends"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}": {
+      "get": {
+        "operationId": "Backends_get",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a Backend",
+        "tags": [
+          "Backends"
+        ]
+      },
+      "patch": {
+        "operationId": "Backends_update",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1UpdateBackendBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a Backend's settings",
+        "tags": [
+          "Backends"
+        ]
+      },
+      "delete": {
+        "description": "The database, its tables, users and policies stay; the keys stop working. Pass deleteDatabase=true to delete the database too.",
+        "operationId": "Backends_remove",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "deleteDatabase",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn a Backend off",
+        "tags": [
+          "Backends"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/auth/invites": {
+      "post": {
+        "operationId": "BackendAuth_invite",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1InviteBackendAuthUserBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendAuthUser"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Invite someone by email to sign up",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/auth/organisations": {
+      "put": {
+        "description": "On installs naijacloud_auth.organisations, members and invites (with row-level security) in the database and adds org_id and org_role to every access token. Off removes the claims; the tables stay.",
+        "operationId": "BackendAuth_organisations",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1BackendOrganisationsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendAuthSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn organisations and roles on or off",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/auth/password-resets": {
+      "post": {
+        "operationId": "BackendAuth_passwordReset",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1BackendAuthPasswordResetBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "sent": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Email a user a password reset",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/auth/settings": {
+      "get": {
+        "operationId": "BackendAuth_settings",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendAuthSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A Backend's Naijacloud Auth settings (secrets are never returned)",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      },
+      "patch": {
+        "description": "Fields left out keep their value. The auth server restarts with the new settings.",
+        "operationId": "BackendAuth_updateSettings",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1UpdateBackendAuthSettingsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendAuthSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change Naijacloud Auth settings",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/auth/stats": {
+      "get": {
+        "operationId": "BackendAuth_stats",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendAuthStats"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A Backend's user totals",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/auth/users": {
+      "get": {
+        "operationId": "BackendAuth_users",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page. Ignored when a cursor is given.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The `nextCursor` of the previous page, unchanged.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only rows whose name contains this. Send the same value with every page of one walk.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "provider",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/BackendAuthProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendAuthUserList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a Backend's users, newest first",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/auth/users/{userId}/ban": {
+      "post": {
+        "operationId": "BackendAuth_ban",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1BanBackendAuthUserBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendAuthUser"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a user signing in",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/auth/users/{userId}/unban": {
+      "post": {
+        "operationId": "BackendAuth_unban",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendAuthUser"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Let a banned user sign in again",
+        "tags": [
+          "Naijacloud Auth"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/connections": {
+      "post": {
+        "description": "Writes SUPABASE_URL and SUPABASE_ANON_KEY (and, on request, the service key and DATABASE_URL) and redeploys the app.",
+        "operationId": "Backends_connect",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1ConnectBackendBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendConnection"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put a Backend's URL and keys into an app's variables",
+        "tags": [
+          "Backends"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/pause": {
+      "post": {
+        "operationId": "Backends_pause",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pause a Backend (the database keeps running)",
+        "tags": [
+          "Backends"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/resume": {
+      "post": {
+        "operationId": "Backends_resume",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resume a paused or failed Backend",
+        "tags": [
+          "Backends"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/rotate-keys": {
+      "post": {
+        "description": "The old keys stop working at once.",
+        "operationId": "Backends_rotate",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rotate the JWT secret and both keys",
+        "tags": [
+          "Backends"
+        ]
+      }
+    },
+    "/v1/backends/{backendId}/wake": {
+      "post": {
+        "operationId": "Backends_wake",
+        "parameters": [
+          {
+            "name": "backendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Wake a sleeping Free Backend",
+        "tags": [
+          "Backends"
+        ]
+      }
+    },
     "/v1/backups/{backupId}/restore": {
       "post": {
         "description": "Destructive: replaces the live data, after taking a safety backup first (its id is on the restore). Requires ADMIN.",
@@ -513,6 +1490,115 @@
         "summary": "Re-check a custom domain's DNS now",
         "tags": [
           "Custom domains"
+        ]
+      }
+    },
+    "/v1/databases/{databaseId}/backend": {
+      "get": {
+        "operationId": "Backends_byDatabase",
+        "parameters": [
+          {
+            "name": "databaseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the Backend on a Postgres database",
+        "tags": [
+          "Backends"
+        ]
+      },
+      "post": {
+        "operationId": "Backends_enable",
+        "parameters": [
+          {
+            "name": "databaseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1EnableBackendBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn a running Postgres database into a Backend",
+        "tags": [
+          "Backends"
         ]
       }
     },
@@ -2303,6 +3389,52 @@
         ]
       }
     },
+    "/v1/projects/{projectId}/backends": {
+      "get": {
+        "operationId": "Backends_list",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1BackendList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a project's Backends",
+        "tags": [
+          "Backends"
+        ]
+      }
+    },
     "/v1/projects/{projectId}/environments": {
       "post": {
         "operationId": "Environments_create",
@@ -3548,6 +4680,154 @@
         ]
       }
     },
+    "/v1/services/{serviceId}/database/advisor": {
+      "get": {
+        "operationId": "Studio_advisor",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Advisor"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Security and performance findings with fixes",
+        "tags": [
+          "Database studio"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/database/api-exposure": {
+      "get": {
+        "operationId": "Studio_exposure",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ApiExposure"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who can reach each public table through the API",
+        "tags": [
+          "Database studio"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/database/explain": {
+      "post": {
+        "operationId": "Studio_explain",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1ExplainBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1QueryPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Explain a statement as a flat list of plan nodes",
+        "tags": [
+          "Database studio"
+        ]
+      }
+    },
     "/v1/services/{serviceId}/database/exports": {
       "post": {
         "operationId": "DbConsole_exportDatabase",
@@ -3734,6 +5014,108 @@
         "summary": "Run a statement and get the result grid",
         "tags": [
           "Database console"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/database/relationships": {
+      "get": {
+        "operationId": "Studio_relationships",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1RelationshipList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every foreign key",
+        "tags": [
+          "Database studio"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/database/simulate": {
+      "post": {
+        "operationId": "Studio_simulate",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1SimulateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Simulation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run a SELECT as anon, a user or the service role (read-only)",
+        "tags": [
+          "Database studio"
         ]
       }
     },
@@ -3936,6 +5318,196 @@
         "summary": "Export one table as CSV, JSON or SQL to a download link",
         "tags": [
           "Database console"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/database/tables/{table}/policies": {
+      "get": {
+        "operationId": "Studio_policies",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "table",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "schema",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1TablePolicies"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A table's row level security policies",
+        "tags": [
+          "Database studio"
+        ]
+      },
+      "post": {
+        "description": "With dryRun omitted or true nothing runs: the SQL comes back for review. dryRun false applies it and needs ADMIN.",
+        "operationId": "Studio_addPolicy",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "table",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1AddPolicyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1SqlChange"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a row level security policy (returns the SQL first)",
+        "tags": [
+          "Database studio"
+        ]
+      }
+    },
+    "/v1/services/{serviceId}/database/tables/{table}/row-edits": {
+      "post": {
+        "description": "dryRun (the default) returns the statements without running them. dryRun false applies them and needs ADMIN.",
+        "operationId": "Studio_rowEdits",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "table",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1RowEditsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1RowEdits"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Insert, update and delete rows by primary key in one transaction",
+        "tags": [
+          "Database studio"
         ]
       }
     },
@@ -4615,6 +6187,7 @@
     },
     "/v1/services/{serviceId}/previews-enabled": {
       "put": {
+        "description": "Turning previews off also tears down every preview of the service that is still running.",
         "operationId": "PrPreviews_setEnabled",
         "parameters": [
           {
@@ -5426,6 +6999,232 @@
         "summary": "Reserve an upload for a .zip or .html artifact",
         "tags": [
           "Static sites"
+        ]
+      }
+    },
+    "/v1/supabase-imports": {
+      "post": {
+        "description": "Needs the Project URL, the service_role key and the Session pooler string (*.pooler.supabase.com:5432; the direct host is IPv6-only and refused). Secrets are stored encrypted and forgotten when the import ends. Poll GET until status leaves CHECKING; the report says what moves and what can't.",
+        "operationId": "SupabaseImport_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupabaseImportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1SupabaseImport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check a Supabase project before moving it (read-only dry run)",
+        "tags": [
+          "Supabase import"
+        ]
+      }
+    },
+    "/v1/supabase-imports/{importId}": {
+      "get": {
+        "operationId": "SupabaseImport_get",
+        "parameters": [
+          {
+            "name": "importId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1SupabaseImport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get an import: report, steps and log",
+        "tags": [
+          "Supabase import"
+        ]
+      }
+    },
+    "/v1/supabase-imports/{importId}/retry": {
+      "post": {
+        "operationId": "SupabaseImport_retry",
+        "parameters": [
+          {
+            "name": "importId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1RetrySupabaseImportItemBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1SupabaseImport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retry one failed item of a finished import",
+        "tags": [
+          "Supabase import"
+        ]
+      }
+    },
+    "/v1/supabase-imports/{importId}/start": {
+      "post": {
+        "description": "Creates the Backend, then copies users, schema and data, storage buckets, the functions you uploaded and, on request, your app's variables. Each item has its own status; a failed one can be retried.",
+        "operationId": "SupabaseImport_start",
+        "parameters": [
+          {
+            "name": "importId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Any unique string (1–255 printable characters). A retry with the same key and body returns the first response instead of acting twice, for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V1StartSupabaseImportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1SupabaseImport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any failure: always this envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move a checked Supabase project onto a new Backend",
+        "tags": [
+          "Supabase import"
         ]
       }
     },
@@ -7958,6 +9757,44 @@
           "WRITE"
         ]
       },
+      "BackendAuthProvider": {
+        "type": "string",
+        "enum": [
+          "EMAIL",
+          "PHONE",
+          "GOOGLE",
+          "GITHUB",
+          "ANONYMOUS"
+        ]
+      },
+      "BackendCaptchaProvider": {
+        "type": "string",
+        "enum": [
+          "TURNSTILE",
+          "HCAPTCHA"
+        ]
+      },
+      "BackendState": {
+        "type": "string",
+        "enum": [
+          "PROVISIONING",
+          "ACTIVE",
+          "ASLEEP",
+          "THROTTLED",
+          "PAUSED",
+          "SUSPENDED",
+          "FAILED"
+        ]
+      },
+      "BackendTemplate": {
+        "type": "string",
+        "enum": [
+          "EMPTY",
+          "PAYSTACK",
+          "FLUTTERWAVE",
+          "WHATSAPP"
+        ]
+      },
       "BackupFailureReason": {
         "type": "string",
         "enum": [
@@ -8008,6 +9845,38 @@
           "PUBLIC_READ"
         ]
       },
+      "CreateSupabaseImportInput": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Defaults to the project's production environment."
+          },
+          "supabaseUrl": {
+            "type": "string",
+            "example": "https://abcdefghijklmnopqrst.supabase.co"
+          },
+          "serviceRoleKey": {
+            "type": "string",
+            "description": "The project's service_role (secret) key. Stored encrypted; forgotten when the import ends."
+          },
+          "connectionString": {
+            "type": "string",
+            "description": "Supabase's Session pooler string (host *.pooler.supabase.com, port 5432). Stored encrypted; forgotten when the import ends."
+          }
+        },
+        "required": [
+          "projectId",
+          "supabaseUrl",
+          "serviceRoleKey",
+          "connectionString"
+        ]
+      },
       "CronLogStream": {
         "type": "string",
         "enum": [
@@ -8045,6 +9914,22 @@
         "enum": [
           "SQL",
           "ARCHIVE"
+        ]
+      },
+      "DatabasePolicyPreset": {
+        "type": "string",
+        "enum": [
+          "OWNER",
+          "SIGNED_IN_READ",
+          "PUBLIC_READ"
+        ]
+      },
+      "DatabaseSimulateRole": {
+        "type": "string",
+        "enum": [
+          "ANON",
+          "USER",
+          "SERVICE_ROLE"
         ]
       },
       "DeployErrorCode": {
@@ -8405,6 +10290,14 @@
           "OWNER"
         ]
       },
+      "RowEditOp": {
+        "type": "string",
+        "enum": [
+          "INSERT",
+          "UPDATE",
+          "DELETE"
+        ]
+      },
       "ServiceHealth": {
         "type": "string",
         "enum": [
@@ -8437,10 +10330,10 @@
         "type": "string",
         "enum": [
           "FREE",
-          "PRO",
-          "PRO_PLUS",
+          "STARTER",
           "STANDARD",
-          "STARTER"
+          "PRO",
+          "PRO_PLUS"
         ]
       },
       "ServiceType": {
@@ -8464,6 +10357,60 @@
           "GITHUB_APP",
           "PUBLIC_GIT",
           "DOCKER_IMAGE"
+        ]
+      },
+      "SupabaseImportCantMoveKind": {
+        "type": "string",
+        "enum": [
+          "GRAPHQL",
+          "VAULT",
+          "WEBHOOK",
+          "EXTENSION",
+          "FUNCTIONS",
+          "CRON"
+        ]
+      },
+      "SupabaseImportFunctionInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "send-receipt"
+          },
+          "uploadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entrypoint": {
+            "type": "string",
+            "example": "index.ts"
+          }
+        },
+        "required": [
+          "name",
+          "uploadId"
+        ]
+      },
+      "SupabaseImportStatus": {
+        "type": "string",
+        "enum": [
+          "CHECKING",
+          "READY",
+          "CHECK_FAILED",
+          "IMPORTING",
+          "DONE",
+          "PARTIAL",
+          "FAILED"
+        ]
+      },
+      "SupabaseImportStepStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "RUNNING",
+          "DONE",
+          "FAILED",
+          "SKIPPED"
         ]
       },
       "TableExportFormat": {
@@ -8510,6 +10457,37 @@
           "domain"
         ]
       },
+      "V1AddPolicyBody": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "description": "Defaults to public."
+          },
+          "preset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DatabasePolicyPreset"
+              }
+            ]
+          },
+          "column": {
+            "type": "string",
+            "description": "OWNER: the owner column."
+          },
+          "name": {
+            "type": "string"
+          },
+          "sql": {
+            "type": "string",
+            "description": "One CREATE POLICY instead of a preset."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Default true: return the SQL only."
+          }
+        }
+      },
       "V1AddProjectAddonBody": {
         "type": "object",
         "properties": {
@@ -8523,6 +10501,102 @@
         },
         "required": [
           "addon"
+        ]
+      },
+      "V1Advisor": {
+        "type": "object",
+        "properties": {
+          "urgent": {
+            "type": "number"
+          },
+          "slow": {
+            "type": "number"
+          },
+          "tidy": {
+            "type": "number"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1AdvisorFinding"
+            }
+          },
+          "statsSince": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "urgent",
+          "slow",
+          "tidy",
+          "findings",
+          "statsSince"
+        ]
+      },
+      "V1AdvisorFinding": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "URGENT",
+              "SLOW",
+              "TIDY"
+            ]
+          },
+          "schema": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "fixSql": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "rule",
+          "severity",
+          "schema",
+          "table",
+          "object",
+          "title",
+          "detail",
+          "fixSql"
+        ]
+      },
+      "V1ApiExposure": {
+        "type": "object",
+        "properties": {
+          "hasApiRoles": {
+            "type": "boolean"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1TableExposure"
+            }
+          }
+        },
+        "required": [
+          "hasApiRoles",
+          "tables"
         ]
       },
       "V1ApiToken": {
@@ -8638,6 +10712,481 @@
           "includedErrors"
         ]
       },
+      "V1Backend": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "shop"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://shop.backend.naijacloud.app"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackendState"
+              }
+            ]
+          },
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackendTemplate"
+              }
+            ]
+          },
+          "databaseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The Postgres service."
+          },
+          "region": {
+            "type": "string",
+            "nullable": true,
+            "example": "africa-ng"
+          },
+          "tier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceTier"
+              }
+            ]
+          },
+          "anonKey": {
+            "type": "string",
+            "description": "The public key; safe in browsers."
+          },
+          "serviceRoleKey": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null unless the caller is an admin who may read secrets."
+          },
+          "realtimeEnabled": {
+            "type": "boolean"
+          },
+          "storageEnabled": {
+            "type": "boolean"
+          },
+          "spendCapNaira": {
+            "type": "number",
+            "nullable": true
+          },
+          "limits": {
+            "$ref": "#/components/schemas/V1BackendLimits"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "keysRotatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "state",
+          "template",
+          "databaseId",
+          "region",
+          "tier",
+          "anonKey",
+          "serviceRoleKey",
+          "realtimeEnabled",
+          "storageEnabled",
+          "spendCapNaira",
+          "limits",
+          "error",
+          "keysRotatedAt",
+          "createdAt"
+        ]
+      },
+      "V1BackendAuthPasswordResetBody": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "ada@example.com"
+          },
+          "redirectTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "V1BackendAuthProviderCount": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "example": "email"
+          },
+          "users": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "provider",
+          "users"
+        ]
+      },
+      "V1BackendAuthSettings": {
+        "type": "object",
+        "properties": {
+          "backendId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "siteUrl": {
+            "type": "string",
+            "example": "https://myapp.com"
+          },
+          "redirectAllowList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signupEnabled": {
+            "type": "boolean"
+          },
+          "emailCode": {
+            "type": "boolean",
+            "description": "Emails carry a 6-digit code."
+          },
+          "magicLink": {
+            "type": "boolean",
+            "description": "Sign-in emails may carry a one-click link."
+          },
+          "phone": {
+            "type": "boolean"
+          },
+          "google": {
+            "$ref": "#/components/schemas/V1BackendOAuthProvider"
+          },
+          "github": {
+            "$ref": "#/components/schemas/V1BackendOAuthProvider"
+          },
+          "blockLeakedPasswords": {
+            "type": "boolean"
+          },
+          "captcha": {
+            "$ref": "#/components/schemas/V1BackendCaptcha"
+          },
+          "organisations": {
+            "type": "boolean"
+          },
+          "jwtExpirySeconds": {
+            "type": "number"
+          },
+          "emailFrom": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "backendId",
+          "siteUrl",
+          "redirectAllowList",
+          "signupEnabled",
+          "emailCode",
+          "magicLink",
+          "phone",
+          "google",
+          "github",
+          "blockLeakedPasswords",
+          "captcha",
+          "organisations",
+          "jwtExpirySeconds",
+          "emailFrom"
+        ]
+      },
+      "V1BackendAuthStats": {
+        "type": "object",
+        "properties": {
+          "totalUsers": {
+            "type": "number"
+          },
+          "signedInThisWeek": {
+            "type": "number",
+            "description": "Signed in during the last 7 days."
+          },
+          "newThisWeek": {
+            "type": "number",
+            "description": "Signed up during the last 7 days."
+          },
+          "byProvider": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1BackendAuthProviderCount"
+            }
+          }
+        },
+        "required": [
+          "totalUsers",
+          "signedInThisWeek",
+          "newThisWeek",
+          "byProvider"
+        ]
+      },
+      "V1BackendAuthUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "providers": {
+            "example": [
+              "email",
+              "google"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSignInAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Email or phone confirmed."
+          },
+          "bannedUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Banned until then; null when not banned."
+          },
+          "anonymous": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "phone",
+          "providers",
+          "createdAt",
+          "lastSignInAt",
+          "confirmed",
+          "bannedUntil",
+          "anonymous"
+        ]
+      },
+      "V1BackendAuthUserList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1BackendAuthUser"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `cursor` to get the next page; null on the last."
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "V1BackendCaptcha": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "provider": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackendCaptchaProvider"
+              }
+            ]
+          },
+          "secretSet": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "provider",
+          "secretSet"
+        ]
+      },
+      "V1BackendCaptchaBody": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "provider": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackendCaptchaProvider"
+              }
+            ]
+          },
+          "secret": {
+            "type": "string",
+            "description": "Leave out to keep it."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "V1BackendConnection": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redeployStarted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "serviceId",
+          "variables",
+          "redeployStarted"
+        ]
+      },
+      "V1BackendLimits": {
+        "type": "object",
+        "properties": {
+          "rps": {
+            "type": "number"
+          },
+          "burst": {
+            "type": "number"
+          },
+          "anonRpsPerIp": {
+            "type": "number"
+          },
+          "maxRows": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rps",
+          "burst",
+          "anonRpsPerIp",
+          "maxRows"
+        ]
+      },
+      "V1BackendList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1Backend"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `cursor` to get the next page; null on the last."
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "V1BackendOAuthProvider": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "clientId": {
+            "type": "string",
+            "nullable": true
+          },
+          "secretSet": {
+            "type": "boolean",
+            "description": "A client secret is stored (never returned)."
+          }
+        },
+        "required": [
+          "enabled",
+          "clientId",
+          "secretSet"
+        ]
+      },
+      "V1BackendOAuthProviderBody": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "False removes the provider and its secret."
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Leave out to keep it."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "V1BackendOrganisationsBody": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
       "V1Backup": {
         "type": "object",
         "properties": {
@@ -8739,6 +11288,15 @@
           "data",
           "nextCursor"
         ]
+      },
+      "V1BanBackendAuthUserBody": {
+        "type": "object",
+        "properties": {
+          "durationHours": {
+            "type": "number",
+            "description": "Hours; leave out to ban until unbanned."
+          }
+        }
       },
       "V1Branch": {
         "type": "object",
@@ -8935,6 +11493,22 @@
           "projectId"
         ]
       },
+      "V1CellValue": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "column",
+          "value"
+        ]
+      },
       "V1Column": {
         "type": "object",
         "properties": {
@@ -8971,6 +11545,24 @@
           "default",
           "isPrimaryKey",
           "references"
+        ]
+      },
+      "V1ConnectBackendBody": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "includeServiceRoleKey": {
+            "type": "boolean"
+          },
+          "includeDatabaseUrl": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "serviceId"
         ]
       },
       "V1Connection": {
@@ -9120,6 +11712,46 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "V1CreateBackendBody": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "shop"
+          },
+          "region": {
+            "type": "string",
+            "example": "africa-ng"
+          },
+          "tier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceTier"
+              }
+            ]
+          },
+          "template": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackendTemplate"
+              }
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "environmentId",
+          "name"
         ]
       },
       "V1CreateBucketBody": {
@@ -9720,6 +12352,48 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "V1DatabasePolicy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string",
+            "description": "SELECT, INSERT, UPDATE, DELETE or ALL."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "using": {
+            "type": "string",
+            "nullable": true
+          },
+          "withCheck": {
+            "type": "string",
+            "nullable": true
+          },
+          "permissive": {
+            "type": "boolean"
+          },
+          "slow": {
+            "type": "boolean",
+            "description": "Calls auth functions once per row (wrap them in a select)."
+          }
+        },
+        "required": [
+          "name",
+          "command",
+          "roles",
+          "using",
+          "withCheck",
+          "permissive",
+          "slow"
         ]
       },
       "V1DatabaseQueryBody": {
@@ -10843,6 +13517,18 @@
           "customAvailable"
         ]
       },
+      "V1EnableBackendBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "shop"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "V1EnvVar": {
         "type": "object",
         "properties": {
@@ -11262,6 +13948,22 @@
           "code",
           "message",
           "requestId"
+        ]
+      },
+      "V1ExplainBody": {
+        "type": "object",
+        "properties": {
+          "statement": {
+            "type": "string",
+            "description": "One SQL statement."
+          },
+          "analyze": {
+            "type": "boolean",
+            "description": "Run it for real timings (SELECT only, read-only, rolled back)."
+          }
+        },
+        "required": [
+          "statement"
         ]
       },
       "V1Export": {
@@ -11721,6 +14423,209 @@
           "url"
         ]
       },
+      "V1ImportAuth": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "number"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ImportProvider"
+            }
+          }
+        },
+        "required": [
+          "users",
+          "providers"
+        ]
+      },
+      "V1ImportAuthTrigger": {
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "trigger"
+        ]
+      },
+      "V1ImportBucket": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "objects": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "public",
+          "objects",
+          "sizeBytes"
+        ]
+      },
+      "V1ImportCantMove": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupabaseImportCantMoveKind"
+              }
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "detail"
+        ]
+      },
+      "V1ImportDetectedFunction": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "source"
+        ]
+      },
+      "V1ImportExtension": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "schema",
+          "supported"
+        ]
+      },
+      "V1ImportFunctions": {
+        "type": "object",
+        "properties": {
+          "detected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ImportDetectedFunction"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "detected",
+          "note"
+        ]
+      },
+      "V1ImportProvider": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "users": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "provider",
+          "users"
+        ]
+      },
+      "V1ImportStorage": {
+        "type": "object",
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ImportBucket"
+            }
+          },
+          "objectCount": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "estimated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "buckets",
+          "objectCount",
+          "sizeBytes",
+          "estimated"
+        ]
+      },
+      "V1ImportTable": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rowEstimate": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "rlsEnabled": {
+            "type": "boolean"
+          },
+          "policyCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "schema",
+          "name",
+          "rowEstimate",
+          "sizeBytes",
+          "rlsEnabled",
+          "policyCount"
+        ]
+      },
       "V1Invite": {
         "type": "object",
         "properties": {
@@ -11797,6 +14702,21 @@
           "teamId",
           "teamRoleId",
           "updatedAt"
+        ]
+      },
+      "V1InviteBackendAuthUserBody": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "ada@example.com"
+          },
+          "redirectTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
         ]
       },
       "V1InviteList": {
@@ -12474,6 +15394,64 @@
           "type"
         ]
       },
+      "V1PlanNode": {
+        "type": "object",
+        "properties": {
+          "depth": {
+            "type": "number"
+          },
+          "nodeType": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string",
+            "nullable": true
+          },
+          "indexName": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalCost": {
+            "type": "number"
+          },
+          "costShare": {
+            "type": "number",
+            "description": "This node's own share of the total cost (0..1)."
+          },
+          "planRows": {
+            "type": "number"
+          },
+          "actualRows": {
+            "type": "number",
+            "nullable": true
+          },
+          "actualTotalMs": {
+            "type": "number",
+            "nullable": true
+          },
+          "filter": {
+            "type": "string",
+            "nullable": true
+          },
+          "indexHint": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "depth",
+          "nodeType",
+          "relation",
+          "indexName",
+          "totalCost",
+          "costShare",
+          "planRows",
+          "actualRows",
+          "actualTotalMs",
+          "filter",
+          "indexHint"
+        ]
+      },
       "V1PoolerBody": {
         "type": "object",
         "properties": {
@@ -13106,6 +16084,28 @@
           "contact"
         ]
       },
+      "V1QueryPlan": {
+        "type": "object",
+        "properties": {
+          "analyzed": {
+            "type": "boolean"
+          },
+          "totalCost": {
+            "type": "number"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1PlanNode"
+            }
+          }
+        },
+        "required": [
+          "analyzed",
+          "totalCost",
+          "nodes"
+        ]
+      },
       "V1QueryResult": {
         "type": "object",
         "properties": {
@@ -13327,6 +16327,69 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "V1Relationship": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "fromSchema": {
+            "type": "string"
+          },
+          "fromTable": {
+            "type": "string"
+          },
+          "fromColumns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "toSchema": {
+            "type": "string"
+          },
+          "toTable": {
+            "type": "string"
+          },
+          "toColumns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "onDelete": {
+            "type": "string"
+          },
+          "onUpdate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "fromSchema",
+          "fromTable",
+          "fromColumns",
+          "toSchema",
+          "toTable",
+          "toColumns",
+          "onDelete",
+          "onUpdate"
+        ]
+      },
+      "V1RelationshipList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1Relationship"
+            }
+          }
+        },
+        "required": [
+          "data"
         ]
       },
       "V1RenewDomainBody": {
@@ -13555,6 +16618,97 @@
           "createdAt",
           "startedAt",
           "completedAt"
+        ]
+      },
+      "V1RetrySupabaseImportItemBody": {
+        "type": "object",
+        "properties": {
+          "itemKey": {
+            "type": "string",
+            "example": "storage:avatars"
+          }
+        },
+        "required": [
+          "itemKey"
+        ]
+      },
+      "V1RowEdit": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RowEditOp"
+              }
+            ]
+          },
+          "pk": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1CellValue"
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1CellValue"
+            }
+          }
+        },
+        "required": [
+          "op"
+        ]
+      },
+      "V1RowEdits": {
+        "type": "object",
+        "properties": {
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "applied": {
+            "type": "boolean"
+          },
+          "inserted": {
+            "type": "number"
+          },
+          "updated": {
+            "type": "number"
+          },
+          "deleted": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "statements",
+          "applied",
+          "inserted",
+          "updated",
+          "deleted"
+        ]
+      },
+      "V1RowEditsBody": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "description": "Defaults to public."
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1RowEdit"
+            }
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Default true: return the SQL only."
+          }
+        },
+        "required": [
+          "edits"
         ]
       },
       "V1SecretFile": {
@@ -14321,6 +17475,152 @@
           "plan"
         ]
       },
+      "V1SimulateBody": {
+        "type": "object",
+        "properties": {
+          "statement": {
+            "type": "string",
+            "description": "One SQL statement."
+          },
+          "runAs": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseSimulateRole"
+              }
+            ]
+          },
+          "userId": {
+            "type": "string",
+            "description": "USER: the user id."
+          }
+        },
+        "required": [
+          "statement",
+          "runAs"
+        ]
+      },
+      "V1Simulation": {
+        "type": "object",
+        "properties": {
+          "runAs": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseSimulateRole"
+              }
+            ]
+          },
+          "totalRows": {
+            "type": "number"
+          },
+          "visibleRows": {
+            "type": "number"
+          },
+          "hiddenRows": {
+            "type": "number"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "appliedPolicies": {
+            "description": "Policies that applied.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tablesWithoutRls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "runAs",
+          "totalRows",
+          "visibleRows",
+          "hiddenRows",
+          "columns",
+          "rows",
+          "appliedPolicies",
+          "tablesWithoutRls",
+          "note"
+        ]
+      },
+      "V1SqlChange": {
+        "type": "object",
+        "properties": {
+          "sql": {
+            "type": "string",
+            "description": "The SQL, for review."
+          },
+          "applied": {
+            "type": "boolean",
+            "description": "Whether it ran (only when dryRun was false)."
+          }
+        },
+        "required": [
+          "sql",
+          "applied"
+        ]
+      },
+      "V1StartSupabaseImportBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "shop",
+            "description": "The new Backend: https://<name>.backend.naijacloud.app"
+          },
+          "region": {
+            "type": "string",
+            "example": "af-west"
+          },
+          "tier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceTier"
+              }
+            ]
+          },
+          "rewriteStorageUrls": {
+            "type": "boolean",
+            "description": "Rewrite public Storage links (https://<ref>.supabase.co/storage/v1/object/public/…) in text columns to the new buckets. Off unless asked."
+          },
+          "envTargetServiceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A Naijacloud app (same environment) to get SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY and DATABASE_URL."
+          },
+          "functions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupabaseImportFunctionInput"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "region",
+          "tier"
+        ]
+      },
       "V1StaticSite": {
         "type": "object",
         "properties": {
@@ -14511,6 +17811,245 @@
           "nextCursor"
         ]
       },
+      "V1SupabaseImport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supabaseRef": {
+            "type": "string",
+            "example": "abcdefghijklmnopqrst"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupabaseImportStatus"
+              }
+            ]
+          },
+          "backendId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "report": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V1SupabaseImportReport"
+              }
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1SupabaseImportStep"
+            }
+          },
+          "log": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1SupabaseImportLogLine"
+            }
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "environmentId",
+          "supabaseRef",
+          "status",
+          "backendId",
+          "report",
+          "steps",
+          "log",
+          "error",
+          "createdAt",
+          "startedAt",
+          "finishedAt"
+        ]
+      },
+      "V1SupabaseImportLogLine": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "message"
+        ]
+      },
+      "V1SupabaseImportReport": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "postgresVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "databaseSizeBytes": {
+            "type": "number",
+            "nullable": true
+          },
+          "schemas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tableCount": {
+            "type": "number"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ImportTable"
+            }
+          },
+          "auth": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V1ImportAuth"
+              }
+            ]
+          },
+          "storage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V1ImportStorage"
+              }
+            ]
+          },
+          "functions": {
+            "$ref": "#/components/schemas/V1ImportFunctions"
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ImportExtension"
+            }
+          },
+          "cantMove": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ImportCantMove"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authTriggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1ImportAuthTrigger"
+            }
+          }
+        },
+        "required": [
+          "checkedAt",
+          "postgresVersion",
+          "databaseSizeBytes",
+          "schemas",
+          "tableCount",
+          "tables",
+          "auth",
+          "storage",
+          "functions",
+          "extensions",
+          "cantMove",
+          "warnings",
+          "authTriggers"
+        ]
+      },
+      "V1SupabaseImportStep": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "storage:avatars"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupabaseImportStepStatus"
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "status",
+          "detail",
+          "error",
+          "attempts",
+          "finishedAt"
+        ]
+      },
       "V1TableExportBody": {
         "type": "object",
         "properties": {
@@ -14526,6 +18065,95 @@
             "description": "Postgres schema, if not public."
           }
         }
+      },
+      "V1TableExposure": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "rls": {
+            "type": "boolean"
+          },
+          "estimatedRows": {
+            "type": "number"
+          },
+          "anonGrants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authenticatedGrants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1DatabasePolicy"
+            }
+          },
+          "openToEveryone": {
+            "type": "boolean"
+          },
+          "openPrivileges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "table",
+          "kind",
+          "rls",
+          "estimatedRows",
+          "anonGrants",
+          "authenticatedGrants",
+          "policies",
+          "openToEveryone",
+          "openPrivileges",
+          "note"
+        ]
+      },
+      "V1TablePolicies": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "rls": {
+            "type": "boolean"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/V1DatabasePolicy"
+            }
+          }
+        },
+        "required": [
+          "schema",
+          "table",
+          "rls",
+          "policies"
+        ]
       },
       "V1TableSchema": {
         "type": "object",
@@ -14789,6 +18417,71 @@
           "objectStorageKoboPerGbMonth",
           "vcpuKoboPerVcpuMonth"
         ]
+      },
+      "V1UpdateBackendAuthSettingsBody": {
+        "type": "object",
+        "properties": {
+          "siteUrl": {
+            "type": "string"
+          },
+          "redirectAllowList": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signupEnabled": {
+            "type": "boolean"
+          },
+          "emailCode": {
+            "type": "boolean"
+          },
+          "magicLink": {
+            "type": "boolean"
+          },
+          "phone": {
+            "type": "boolean"
+          },
+          "google": {
+            "$ref": "#/components/schemas/V1BackendOAuthProviderBody"
+          },
+          "github": {
+            "$ref": "#/components/schemas/V1BackendOAuthProviderBody"
+          },
+          "blockLeakedPasswords": {
+            "type": "boolean"
+          },
+          "captcha": {
+            "$ref": "#/components/schemas/V1BackendCaptchaBody"
+          },
+          "jwtExpirySeconds": {
+            "type": "number",
+            "minimum": 300,
+            "maximum": 86400
+          },
+          "emailFrom": {
+            "type": "string",
+            "description": "Sender on a verified Naijamail domain of this workspace; \"\" = the shared sender."
+          }
+        }
+      },
+      "V1UpdateBackendBody": {
+        "type": "object",
+        "properties": {
+          "spendCapNaira": {
+            "type": "number",
+            "description": "Monthly cap in naira; 0 removes it."
+          },
+          "realtimeEnabled": {
+            "type": "boolean"
+          },
+          "storageEnabled": {
+            "type": "boolean"
+          },
+          "jwtExpirySeconds": {
+            "type": "number"
+          }
+        }
       },
       "V1UpdateCronBody": {
         "type": "object",
