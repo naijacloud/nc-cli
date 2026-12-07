@@ -7,6 +7,8 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-07
+
 ### Added
 
 - `import supabase`: move a Supabase project (Postgres, auth users, storage,
