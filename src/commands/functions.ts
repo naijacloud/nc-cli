@@ -124,7 +124,7 @@ export function commandLine(args: readonly string[]): string {
  * The dashboard origin that goes with the configured API: `api.<domain>` →
  * `dashboard.<domain>`, so a staging API points at the staging dashboard.
  */
-function dashboardOrigin(): string {
+export function dashboardOrigin(): string {
   try {
     const host = new URL(apiBaseUrl()).hostname;
     if (host.startsWith("api.")) return `https://dashboard.${host.slice(4)}`;

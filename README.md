@@ -1072,6 +1072,61 @@ Every command takes `--json`.
 
 ---
 
+## Backends and the Supabase import
+
+A backend is a Postgres database with auth, storage and keys in front of it,
+the shape a Supabase client expects.
+
+```bash
+naijacloud backend create --project shop --name api --region af-west
+naijacloud backend list --project shop
+naijacloud backend keys api --project shop            # URL and anon key
+naijacloud backend keys api --project shop --show-secret
+naijacloud backend open api --project shop
+naijacloud backend delete api --project shop          # asks; --yes, --delete-database
+```
+
+`--tier <free|dev|pro|pro-max|pro-ultra>` sets the size (default Free) and
+`--template <empty|paystack|flutterwave|whatsapp>` what it starts with. The
+service-role key bypasses row-level security, so `keys` prints it only with
+`--show-secret` or `--json`.
+
+`import supabase` moves a Supabase project onto a new backend. It is a dry run
+unless `--apply` is given: it reads the Supabase project, changes nothing on
+either side, and prints what it found.
+
+```bash
+export SUPABASE_SERVICE_ROLE_KEY=...    # or --service-role-key, or asked for
+export SUPABASE_DB_URL=...              # the Session pooler string, or --db-url
+naijacloud import supabase --project shop --url https://<ref>.supabase.co
+naijacloud import supabase --project shop --url https://<ref>.supabase.co \
+  --apply --name api --region af-west --env-target web --rewrite-storage-urls
+naijacloud import supabase status <importId>
+naijacloud import supabase retry <importId> storage:avatars
+```
+
+- **The report** lists tables with row estimates and policy counts, auth users
+  by provider, storage buckets, detected functions, extensions supported here
+  and not, what cannot move, and warnings. `--json` prints the import as is.
+- **The connection string** must be the Session pooler's (host
+  `*.pooler.supabase.com`, port 5432). The direct host `db.<ref>.supabase.co`
+  is IPv6-only and the Transaction pooler (port 6543) cannot copy a database,
+  so both are refused before anything is sent.
+- **Secrets** come from a flag, the environment or a hidden prompt, are sent
+  once to NaijaCloud, and are never printed or written to disk.
+- **Edge Functions** come from `--functions <dir>` (default
+  `./supabase/functions`). Each folder with an `index.ts` is zipped and uploaded
+  (folders starting with `_` are not functions; `_shared` goes in with each
+  function that imports it). Code that holds connections open or runs long
+  (WebSockets, `setInterval`, `EdgeRuntime.waitUntil`, ffmpeg, headless
+  browsers, sharp) gets a note to consider a web service instead.
+- **`--env-target <service>`** writes `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+  `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL` to that app.
+- `--apply` prints each step and new log line as it goes. An import that
+  finishes in part exits 1 and prints the `retry` command for each failed item.
+
+---
+
 ## Register with Claude Code
 
 Log in **first**, then add the server:
@@ -1115,7 +1170,7 @@ The Inspector opens a browser UI where you can list the tools and call them indi
 
 ## Tools
 
-All thirty-four tools, as the agent sees them:
+All thirty-seven tools, as the agent sees them:
 
 | Tool                  | Parameters                                                   | Notes                                                                                                |
 | --------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -1153,6 +1208,9 @@ All thirty-four tools, as the agent sees them:
 | `get_bucket_edge`     | `bucket`, `workspaceId?` \| `projectId?`, `region?` \| `environmentId?` | The bucket's Nigerian Edge settings and this month's traffic. Read-only.                             |
 | `set_bucket_edge`     | `bucket`, …, `edgeEnabled?`, `imagesEnabled?`, `resizeCap?`, `trafficCapGb?` | Edge and image optimisation on or off, caps.                                       |
 | `purge_bucket_edge`   | `bucket`, `workspaceId?` \| `projectId?`, `region?`          | Clears the edge cache.                                                                               |
+| `create_backend`      | `projectId`, `environmentId`, `name`, `region`, `tier?`, `template?`, `confirm` | A database with auth, storage and keys (Free by default). Requires `confirm: true`.  |
+| `get_backend_keys`    | `backendId`                                                  | URL, anon key and service-role key (secret: server-side only). Read-only.                            |
+| `import_supabase_dry_run` | `projectId`, `environmentId?`, `supabaseUrl`, `serviceRoleKey`, `connectionString` | Checks a Supabase project and returns the import report. Never starts an import. |
 
 The MCP surface is deliberately narrower than the CLI's. Static deploys read and
 write the local filesystem, and the database console runs write-capable SQL
@@ -1162,7 +1220,7 @@ CLI-only.
 
 ### Safety behaviour
 
-- **`delete_deployment`, `create_service`, `set_env_var`, `delete_function`, `set_project_plan`, `add_project_addon`, `remove_project_addon`, `turn_on_failover`, `turn_off_failover` and `switch_failover_region` are confirm-gated.** Without `confirm: true` they return an error and perform no action, so an agent has to come back deliberately after checking with you.
+- **`delete_deployment`, `create_service`, `set_env_var`, `delete_function`, `set_project_plan`, `add_project_addon`, `remove_project_addon`, `turn_on_failover`, `turn_off_failover`, `switch_failover_region` and `create_backend` are confirm-gated.** Without `confirm: true` they return an error and perform no action, so an agent has to come back deliberately after checking with you.
 - **Values are never echoed.** `list_env_vars` replaces every value with `********` and reports only its length; `set_env_var` does not include the value it wrote in its response. NaijaCloud's API returns env var values in full, so this masking is done here.
 - **Tokens are never logged.** Not in tool output, not in error messages, not in diagnostics.
 - **stdout is protocol-only.** Under `naijacloud mcp` every diagnostic goes to stderr, so nothing can corrupt the MCP stream.

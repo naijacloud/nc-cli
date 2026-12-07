@@ -34,13 +34,16 @@ const ROUTES = Object.entries(openapi.paths).map(([route, operations]) => ({
 
 /**
  * Routes the CLI already calls but the API has not shipped yet, as
- * `METHOD /path/{id}`. Empty since the snapshot taken with the Functions routes
- * (TGL-1758), which also documents /pricing and /environments/{id}. Remove an
- * entry as soon as its route is in the OpenAPI snapshot; the test below fails
- * on a stale entry so that cannot be forgotten.
+ * `METHOD /path/{id}`. Remove an entry as soon as its route is in the OpenAPI
+ * snapshot; the test below fails on a stale entry so that cannot be forgotten.
  */
 const PENDING = new Set([]);
-const pendingKey = (method, route) => `${method} ${route.replace(/^\/environments\/[^/]+$/, "/environments/{id}")}`;
+const PENDING_PATTERNS = [...PENDING].map((key) => {
+  const [method, route] = key.split(" ");
+  return { method, pattern: new RegExp(`^${route.replace(/\{[^}]+\}/g, "[^/]+")}$`) };
+});
+const isPending = (method, route) =>
+  PENDING_PATTERNS.some((pending) => pending.method === method && pending.pattern.test(route));
 
 /** Answers that let a multi-step function get past its first request. */
 const CANNED = [
@@ -104,7 +107,7 @@ test("every request the CLI sends is a route the REST API documents", async () =
   const failures = [];
   for (const [key, callers] of sent) {
     const [method, route] = key.split(" ");
-    if (PENDING.has(pendingKey(method, route))) continue;
+    if (isPending(method, route)) continue;
     const documented = ROUTES.find(({ pattern }) => pattern.test(route));
     if (!documented) failures.push(`${key} (from ${[...callers].join(", ")}): no such route`);
     else if (!documented.methods.has(method)) {

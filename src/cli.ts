@@ -84,6 +84,16 @@ const GROUPS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, st
     ],
   ],
   [
+    "Backends",
+    [
+      ["import supabase", "Check a Supabase project, then --apply to move it"],
+      ["import supabase status <id>", "An import's report, steps and log"],
+      ["import supabase retry <id>", "Retry one failed item: <id> <key>"],
+      ["backend list|create", "A project's backends; create one"],
+      ["backend keys|open|delete <b>", "Its keys, its dashboard page, or delete it"],
+    ],
+  ],
+  [
     "Enterprise",
     [
       ["plan show|set", "A project's plan: Standard or Enterprise"],
@@ -332,6 +342,64 @@ Functions options
   function gets https://<project>-fn.naijacloud.app/functions/v1/<name>, and
   reads the project's variables. A failed deploy leaves the previous version
   live. Live logs are in the dashboard; logs prints the newest build log.
+
+Import options  (\`import supabase\`)
+  --project <name|id>          Project to import into (asked in a terminal)
+  --environment <name|id>      Environment in the project (default: the API's)
+  --url <https://<ref>.supabase.co>
+                               The Supabase project URL
+  --service-role-key <key>     Its service-role key (or SUPABASE_SERVICE_ROLE_KEY)
+  --db-url <string>            Its Session pooler connection string (or
+                               SUPABASE_DB_URL), host *.pooler.supabase.com,
+                               port 5432
+  --jwt-secret <secret>        Optional: its JWT secret (or SUPABASE_JWT_SECRET).
+                               Keeps the project's anon and service_role keys
+                               and its users' sessions working after the move
+  --access-token <sbp_…>       Optional: a Supabase access token (or
+                               SUPABASE_ACCESS_TOKEN). Also carries the auth
+                               settings, providers, hooks, email templates,
+                               API settings and Edge Functions from Supabase
+  --apply                      Run the import; without it this is a dry run
+  --name <name>                apply: the new backend's name
+  --region <key>               apply: its region (af-west, eu-west)
+  --tier <free|dev|pro|pro-max|pro-ultra>
+                               apply: its size (default free)
+  --rewrite-storage-urls       apply: point stored Supabase Storage URLs at
+                               the new storage
+  --env-target <service>       apply: write SUPABASE_URL, SUPABASE_ANON_KEY,
+                               SUPABASE_SERVICE_ROLE_KEY and DATABASE_URL to
+                               this app
+  --functions <dir>            apply: Edge Functions to bring (default
+                               ./supabase/functions when it exists)
+  --json                       Machine-readable result on stdout
+
+  A dry run by default: it reads the Supabase project, changes nothing on
+  either side, and prints what it found — tables with row estimates and
+  policies, auth users and providers, storage, functions, extensions, and
+  what cannot move. --apply then imports it, printing each step; an item that
+  fails can be retried on its own with \`import supabase retry <id> <key>\`.
+  The keys and the connection string are read from flags, the environment or
+  a hidden prompt, and are never printed or saved. Supabase's direct host
+  (db.<ref>.supabase.co) is IPv6-only and the Transaction pooler (port 6543)
+  cannot copy a database, so both are refused before anything is sent.
+
+Backend options
+  --project <name|id>          The project (required for list and create, and
+                               to find a backend by name)
+  --environment <name|id>      create: environment (asked when there are several)
+  --name <name>                create: backend name
+  --region <key>               create: region (af-west, eu-west)
+  --tier <free|dev|pro|pro-max|pro-ultra>
+                               create: size (default free)
+  --template <empty|paystack|flutterwave|whatsapp>
+                               create: what it starts with (default empty)
+  --show-secret                keys: also print the service-role key
+  --delete-database            delete: delete its database too (kept otherwise)
+  --yes                        delete: skip the confirmation
+  --json                       Machine-readable result on stdout
+
+  keys prints the URL and the anon key; the service-role key bypasses
+  row-level security, so it is printed only with --show-secret or --json.
 
 Argus options
   --release <version>          The release your app's SDK reports (or ARGUS_RELEASE)
@@ -650,6 +718,35 @@ const COMMANDS: Record<string, CommandSpec> = {
       "  One TypeScript or JavaScript file or folder, one HTTPS URL.",
     sections: ["Functions options"],
   },
+  import: {
+    booleans: ["json", "apply", "rewrite-storage-urls"],
+    values: [
+      "project",
+      "environment",
+      "url",
+      "service-role-key",
+      "db-url",
+      "jwt-secret",
+      "access-token",
+      "name",
+      "region",
+      "tier",
+      "env-target",
+      "functions",
+    ],
+    maxPositionals: 4,
+    synopsis:
+      "import supabase [--apply] | supabase status <importId> | supabase retry <importId> <itemKey>\n\n" +
+      "  Moves a Supabase project onto a NaijaCloud backend. A dry run unless --apply.",
+    sections: ["Import options"],
+  },
+  backend: {
+    booleans: ["json", "yes", "show-secret", "delete-database"],
+    values: ["project", "environment", "name", "region", "tier", "template"],
+    maxPositionals: 2,
+    synopsis: "backend list | create | keys <backend> | open <backend> | delete <backend>   --project <p>",
+    sections: ["Backend options"],
+  },
   plan: {
     booleans: ["json", "yes"],
     values: ["project"],
@@ -706,6 +803,7 @@ const COMMANDS: Record<string, CommandSpec> = {
   },
 };
 COMMANDS["envs"] = COMMANDS["environments"] as CommandSpec;
+COMMANDS["backends"] = COMMANDS["backend"] as CommandSpec;
 
 /** Edit distance, for "did you mean". */
 function distance(a: string, b: string): number {
@@ -1681,6 +1779,98 @@ async function main(): Promise<void> {
         }
         default:
           throw unknownSubcommand("functions", positionals[0], ["deploy", "list", "logs", "delete"]);
+      }
+    }
+
+    case "import": {
+      const { flags, positionals } = parsed;
+      if (positionals[0] !== "supabase") throw unknownSubcommand("import", positionals[0], ["supabase"]);
+      const supabase = await import("./commands/supabase-import.js");
+      const json = flags.has("json");
+      switch (positionals[1]) {
+        case undefined:
+          await supabase.importSupabase({
+            project: value(flags, "project"),
+            environment: value(flags, "environment"),
+            url: value(flags, "url"),
+            serviceRoleKey: value(flags, "service-role-key"),
+            dbUrl: value(flags, "db-url"),
+            jwtSecret: value(flags, "jwt-secret"),
+            accessToken: value(flags, "access-token"),
+            apply: flags.has("apply"),
+            name: value(flags, "name"),
+            region: value(flags, "region"),
+            tier: value(flags, "tier"),
+            rewriteStorageUrls: flags.has("rewrite-storage-urls"),
+            envTarget: value(flags, "env-target"),
+            functions: value(flags, "functions"),
+            json,
+            cwd: process.cwd(),
+          });
+          return;
+        case "status":
+          await supabase.importSupabaseStatus(
+            required(positionals[2], "An import id", "import supabase status <importId>"),
+            { json },
+          );
+          return;
+        case "retry":
+          await supabase.importSupabaseRetry(
+            required(positionals[2], "An import id", "import supabase retry <importId> <itemKey>"),
+            required(positionals[3], "An item key", "import supabase retry <importId> <itemKey>"),
+            { json },
+          );
+          return;
+        default:
+          throw unknownSubcommand("import supabase", positionals[1], ["status", "retry"]);
+      }
+    }
+
+    case "backend":
+    case "backends": {
+      const { flags, positionals } = parsed;
+      const backends = await import("./commands/backends.js");
+      const json = flags.has("json");
+      const project = value(flags, "project");
+      const backend = (verb: string): string =>
+        required(positionals[1], "A backend", `backend ${verb} <name|id> --project <p>`);
+
+      switch (positionals[0]) {
+        case "ls":
+        case "list":
+          await backends.backendList({
+            project: required(project, "--project", "backend list --project <p>"),
+            json,
+          });
+          return;
+        case "create":
+          await backends.backendCreate({
+            project: required(project, "--project", "backend create --project <p> --name <n> [--region <r>]"),
+            environment: value(flags, "environment"),
+            name: value(flags, "name"),
+            region: value(flags, "region"),
+            tier: value(flags, "tier"),
+            template: value(flags, "template"),
+            json,
+          });
+          return;
+        case "keys":
+          await backends.backendKeys(backend("keys"), { project, showSecret: flags.has("show-secret"), json });
+          return;
+        case "open":
+          await backends.backendOpen(backend("open"), { project, json });
+          return;
+        case "delete":
+        case "rm":
+          await backends.backendDelete(backend("delete"), {
+            project,
+            yes: flags.has("yes"),
+            deleteDatabase: flags.has("delete-database"),
+            json,
+          });
+          return;
+        default:
+          throw unknownSubcommand("backend", positionals[0], ["list", "create", "keys", "open", "delete"]);
       }
     }
 

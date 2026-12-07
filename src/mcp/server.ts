@@ -66,7 +66,9 @@ import {
   triggerDeploy,
 } from "../api/index.js";
 import type { BucketEdgeSettings, EnvTarget, FailoverSettings, ServiceEnvVar } from "../api/index.js";
+import { BACKEND_TEMPLATES, createBackend, getBackendKeys } from "../api/backends.js";
 import { scopeForService } from "../commands/env.js";
+import { checkSupabaseProject } from "../commands/supabase-import.js";
 import { deployFunction } from "../commands/functions.js";
 import { DOWNGRADE_WARNING } from "../commands/plan.js";
 import { pickSource } from "../commands/services.js";
@@ -1419,6 +1421,124 @@ export function createServer(): McpServer {
         const workspace = await workspaceFor(workspaceId, projectId);
         const where = await regionFor(region, environmentId, "serving");
         return ok({ ok: true, edge: await purgeBucketEdge(workspace, bucket, where) });
+      }),
+  );
+
+  /* ---------------------------------------------------------------------- */
+  /* Backends and the Supabase import                                       */
+  /* ---------------------------------------------------------------------- */
+
+  server.registerTool(
+    "create_backend",
+    {
+      title: "Create a backend",
+      description:
+        "Create a NaijaCloud backend in a project environment: a Postgres database with auth, " +
+        "storage and keys in front of it, the shape a Supabase client expects. region and tier are " +
+        "optional (the API picks defaults). template seeds it: EMPTY, PAYSTACK, FLUTTERWAVE or " +
+        "WHATSAPP. Side effect: creates a real backend and its database. Requires confirm=true. " +
+        "Returns the backend (state PROVISIONING at first) with its URL and anon key.",
+      inputSchema: {
+        projectId: z.string().min(1).describe("Project id, from list_projects."),
+        environmentId: z.string().min(1).describe("Environment id in that project (get_project lists them)."),
+        name: z.string().min(1).describe("Backend name."),
+        region: z.string().min(1).optional().describe("Region key; omitted, the API picks one."),
+        tier: z
+          .enum(["free", "dev", "pro", "pro-max", "pro-ultra"])
+          .optional()
+          .describe("Database size; omitted, the API default. Prices at naijacloud.com/pricing."),
+        template: z.enum(BACKEND_TEMPLATES as [string, ...string[]]).default("EMPTY").describe("What it starts with."),
+        confirm: z.boolean().describe("Must be true: this creates a backend and its database."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async (input) =>
+      await run(async () => {
+        if (input.confirm !== true) {
+          return fail("create_backend creates a real backend and its database. Re-invoke with confirm=true.");
+        }
+        const backend = await createBackend({
+          projectId: input.projectId,
+          environmentId: input.environmentId,
+          name: input.name,
+          region: input.region,
+          tier: input.tier ? parseTier(input.tier, "data") : undefined,
+          template: input.template as (typeof BACKEND_TEMPLATES)[number],
+        });
+        return ok({ created: true, backend });
+      }),
+  );
+
+  server.registerTool(
+    "get_backend_keys",
+    {
+      title: "Get a backend's keys",
+      description:
+        "A backend's URL, anon key and service-role key, read from the backend itself. The " +
+        "service-role key is null unless the API key belongs to a workspace admin. " +
+        "The service-role key bypasses row-level security: use it only in server-side code and " +
+        "environment variables, never in a browser app or a commit, and do not repeat it to the " +
+        "user unless they asked for it. Read-only.",
+      inputSchema: {
+        backendId: z.string().min(1).describe("Backend id, from create_backend."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ backendId }) =>
+      await run(async () => {
+        const keys = await getBackendKeys(backendId);
+        return ok({
+          ...keys,
+          warning:
+            keys.serviceRoleKey === null
+              ? "serviceRoleKey is null: only a workspace admin may read it."
+              : "serviceRoleKey bypasses row-level security. Keep it server-side and out of git.",
+        });
+      }),
+  );
+
+  server.registerTool(
+    "import_supabase_dry_run",
+    {
+      title: "Check a Supabase project for import",
+      description:
+        "Dry run of a Supabase import: reads the Supabase project and reports what an import would " +
+        "move — tables with row estimates and RLS policies, auth users and providers, storage buckets, " +
+        "Edge Functions, extensions (supported or not), what cannot move, and warnings. Changes nothing " +
+        "on either side and never starts an import; the user runs `njc import supabase --apply` for " +
+        "that. connectionString must be Supabase's Session pooler string (host *.pooler.supabase.com, " +
+        "port 5432): the direct host db.<ref>.supabase.co is IPv6-only and the Transaction pooler " +
+        "(port 6543) cannot copy a database. The key and the connection string are sent to NaijaCloud " +
+        "once and never returned. Waits for the check (usually under a minute).",
+      inputSchema: {
+        projectId: z.string().min(1).describe("NaijaCloud project id to import into, from list_projects."),
+        environmentId: z.string().min(1).optional().describe("Environment id; omit for the API's default."),
+        supabaseUrl: z.string().min(1).describe("https://<ref>.supabase.co"),
+        serviceRoleKey: z.string().min(1).describe("The Supabase project's service-role key."),
+        connectionString: z.string().min(1).describe("Supabase's Session pooler connection string."),
+        jwtSecret: z
+          .string()
+          .optional()
+          .describe("Optional: the project's legacy JWT secret. Keeps its keys and users' sessions working."),
+        accessToken: z
+          .string()
+          .optional()
+          .describe("Optional: a Supabase personal access token (sbp_…). Also carries auth settings and Edge Functions."),
+      },
+      // Records the import (so the user can --apply it later), but moves and changes nothing.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async (input) =>
+      await run(async () => {
+        const checked = await checkSupabaseProject(input);
+        const result = {
+          importId: checked.id,
+          status: checked.status,
+          supabaseRef: checked.supabaseRef,
+          error: checked.error,
+          report: checked.report,
+        };
+        return checked.status === "CHECK_FAILED" ? { ...ok(result), isError: true } : ok(result);
       }),
   );
 

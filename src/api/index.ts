@@ -17,3 +17,5 @@ export * from "./static-sites.js";
 export * from "./pricing.js";
 export * from "./functions.js";
 export * from "./enterprise.js";
+export * from "./backends.js";
+export * from "./supabase-import.js";
