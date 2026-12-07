@@ -315,6 +315,48 @@ test("dry run: creates the import, polls until checked, prints the report and mo
   }
 });
 
+test("--jwt-secret and --access-token go in the create body only, and are never printed", async () => {
+  const JWT = "super-secret-jwt-token-with-at-least-32-characters-long";
+  const TOKEN = "sbp_FAKE_unit_test_token_not_real_XYZ";
+  const result = await run(
+    [
+      ["POST", /^\/supabase-imports$/, { status: 201, body: imported() }],
+      ["GET", /^\/supabase-imports\/imp-1$/, sequence(imported({ status: "READY", report: report() }))],
+    ],
+    () => sb.importSupabase(options({ jwtSecret: JWT, accessToken: TOKEN })),
+  );
+  assert.equal(result.error, undefined);
+  const create = result.sent[0];
+  assert.equal(create.body.jwtSecret, JWT);
+  assert.equal(create.body.supabaseAccessToken, TOKEN);
+  assert.ok(result.sent.slice(1).every((r) => r.body === undefined || !JSON.stringify(r.body).includes(JWT)));
+  for (const secret of [JWT, TOKEN]) {
+    assert.ok(!result.out.includes(secret) && !result.err.includes(secret), "a secret was printed");
+  }
+  assert.doesNotMatch(result.err, /No JWT secret|No access token/);
+});
+
+test("without them the dry run says what stays behind; bad values are refused before a request", async () => {
+  const plain = await run(
+    [
+      ["POST", /^\/supabase-imports$/, { status: 201, body: imported() }],
+      ["GET", /^\/supabase-imports\/imp-1$/, sequence(imported({ status: "READY", report: report() }))],
+    ],
+    () => sb.importSupabase(options()),
+  );
+  assert.equal(plain.error, undefined);
+  assert.match(plain.err, /No JWT secret: the new Backend gets new keys/);
+  assert.match(plain.err, /No access token: auth settings/);
+  assert.equal(plain.sent[0].body.jwtSecret, undefined);
+
+  const short = await run([], () => sb.importSupabase(options({ jwtSecret: "too-short" })));
+  assert.match(String(short.error?.message), /JWT secret is too short/);
+  assert.equal(short.sent.length, 0);
+  const notToken = await run([], () => sb.importSupabase(options({ accessToken: "ghp_nope" })));
+  assert.match(String(notToken.error?.message), /should start with sbp_/);
+  assert.equal(notToken.sent.length, 0);
+});
+
 test("dry run --json prints the import as JSON on stdout", async () => {
   const result = await run(
     [

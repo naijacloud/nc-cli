@@ -367,7 +367,12 @@ export interface SupabaseCheckInput {
   supabaseUrl: string;
   serviceRoleKey: string;
   connectionString: string;
+  jwtSecret?: string | undefined;
+  accessToken?: string | undefined;
 }
+
+/** sbp_… : a Supabase personal access token (supabase.com/dashboard/account/tokens). */
+const ACCESS_TOKEN = /^sbp_[A-Za-z0-9_-]{20,}$/;
 
 /**
  * Validates, creates the import and waits for its check: the dry run, shared
@@ -377,12 +382,22 @@ export async function checkSupabaseProject(input: SupabaseCheckInput): Promise<S
   const { url, ref } = parseSupabaseUrl(input.supabaseUrl);
   checkConnectionString(input.connectionString, ref);
   if (input.serviceRoleKey.trim() === "") throw new Error("The service-role key is empty.");
+  const jwtSecret = input.jwtSecret?.trim() || undefined;
+  if (jwtSecret !== undefined && jwtSecret.length < 32) {
+    throw new Error("The JWT secret is too short. Copy it from Supabase: Settings › JWT Keys › Legacy JWT secret.");
+  }
+  const accessToken = input.accessToken?.trim() || undefined;
+  if (accessToken !== undefined && !ACCESS_TOKEN.test(accessToken)) {
+    throw new Error("The access token should start with sbp_. Make one at supabase.com/dashboard/account/tokens.");
+  }
   const created = await createSupabaseImport({
     projectId: input.projectId,
     environmentId: input.environmentId,
     supabaseUrl: url,
     serviceRoleKey: input.serviceRoleKey.trim(),
     connectionString: input.connectionString.trim(),
+    ...(jwtSecret ? { jwtSecret } : {}),
+    ...(accessToken ? { supabaseAccessToken: accessToken } : {}),
   });
   return await pollImport(created, (current) => current.status !== "CHECKING");
 }
@@ -459,6 +474,8 @@ export interface ImportSupabaseOptions {
   url: string | undefined;
   serviceRoleKey: string | undefined;
   dbUrl: string | undefined;
+  jwtSecret?: string | undefined;
+  accessToken?: string | undefined;
   apply: boolean;
   name: string | undefined;
   region: string | undefined;
@@ -590,7 +607,24 @@ export async function importSupabase(options: ImportSupabaseOptions): Promise<vo
     : undefined;
 
   write(`Checking ${ref}.supabase.co (nothing is changed on either side)…\n`);
-  const checked = await checkSupabaseProject({ projectId, environmentId, supabaseUrl: url, serviceRoleKey, connectionString: dbUrl });
+  // Optional: from the flag or the environment only, never prompted.
+  const jwtSecret = options.jwtSecret?.trim() || process.env.SUPABASE_JWT_SECRET?.trim() || undefined;
+  const accessToken = options.accessToken?.trim() || process.env.SUPABASE_ACCESS_TOKEN?.trim() || undefined;
+  if (!jwtSecret) {
+    write("  · No JWT secret: the new Backend gets new keys, and signed-in users sign in again. Pass --jwt-secret (or SUPABASE_JWT_SECRET) to keep them.\n");
+  }
+  if (!accessToken) {
+    write("  · No access token: auth settings, providers, hooks, templates and Edge Functions stay on Supabase unless you bring them. Pass --access-token (or SUPABASE_ACCESS_TOKEN) to carry them.\n");
+  }
+  const checked = await checkSupabaseProject({
+    projectId,
+    environmentId,
+    supabaseUrl: url,
+    serviceRoleKey,
+    connectionString: dbUrl,
+    jwtSecret,
+    accessToken,
+  });
 
   if (checked.status === "CHECK_FAILED") {
     if (options.json) printJson(checked);

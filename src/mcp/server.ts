@@ -1516,6 +1516,14 @@ export function createServer(): McpServer {
         supabaseUrl: z.string().min(1).describe("https://<ref>.supabase.co"),
         serviceRoleKey: z.string().min(1).describe("The Supabase project's service-role key."),
         connectionString: z.string().min(1).describe("Supabase's Session pooler connection string."),
+        jwtSecret: z
+          .string()
+          .optional()
+          .describe("Optional: the project's legacy JWT secret. Keeps its keys and users' sessions working."),
+        accessToken: z
+          .string()
+          .optional()
+          .describe("Optional: a Supabase personal access token (sbp_…). Also carries auth settings and Edge Functions."),
       },
       // Records the import (so the user can --apply it later), but moves and changes nothing.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

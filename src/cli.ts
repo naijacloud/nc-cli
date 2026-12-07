@@ -352,6 +352,13 @@ Import options  (\`import supabase\`)
   --db-url <string>            Its Session pooler connection string (or
                                SUPABASE_DB_URL), host *.pooler.supabase.com,
                                port 5432
+  --jwt-secret <secret>        Optional: its JWT secret (or SUPABASE_JWT_SECRET).
+                               Keeps the project's anon and service_role keys
+                               and its users' sessions working after the move
+  --access-token <sbp_…>       Optional: a Supabase access token (or
+                               SUPABASE_ACCESS_TOKEN). Also carries the auth
+                               settings, providers, hooks, email templates,
+                               API settings and Edge Functions from Supabase
   --apply                      Run the import; without it this is a dry run
   --name <name>                apply: the new backend's name
   --region <key>               apply: its region (af-west, eu-west)
@@ -719,6 +726,8 @@ const COMMANDS: Record<string, CommandSpec> = {
       "url",
       "service-role-key",
       "db-url",
+      "jwt-secret",
+      "access-token",
       "name",
       "region",
       "tier",
@@ -1786,6 +1795,8 @@ async function main(): Promise<void> {
             url: value(flags, "url"),
             serviceRoleKey: value(flags, "service-role-key"),
             dbUrl: value(flags, "db-url"),
+            jwtSecret: value(flags, "jwt-secret"),
+            accessToken: value(flags, "access-token"),
             apply: flags.has("apply"),
             name: value(flags, "name"),
             region: value(flags, "region"),

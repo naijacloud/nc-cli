@@ -114,6 +114,10 @@ export async function createSupabaseImport(input: {
   supabaseUrl: string;
   serviceRoleKey: string;
   connectionString: string;
+  /** Keeps the project's keys and sessions working (optional). */
+  jwtSecret?: string | undefined;
+  /** A Supabase personal access token: carries settings and functions (optional). */
+  supabaseAccessToken?: string | undefined;
 }): Promise<SupabaseImport> {
   return await authed<SupabaseImport>("POST", "/supabase-imports", {
     body: input,

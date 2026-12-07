@@ -18,6 +18,13 @@ are described by their GitHub release notes.
   Transaction pooler are refused before anything is sent. Also `import
   supabase status <id>` and `import supabase retry <id> <itemKey>`. Needs an
   API with `/v1/supabase-imports`.
+- `import supabase --jwt-secret` (or `SUPABASE_JWT_SECRET`) keeps the project's
+  anon and service_role keys and its users' sessions working after the move;
+  `--access-token` (or `SUPABASE_ACCESS_TOKEN`, a Supabase `sbp_` token) also
+  carries the auth settings, providers, hooks, email templates, API settings
+  and Edge Functions. Both are optional, read from the flag or the
+  environment, sent once and never printed. The MCP dry-run tool takes them
+  too.
 - `backend list|create|keys|open|delete`. `--region` and `--tier` are
   optional (the API picks defaults). The keys come with the backend; the
   service-role key is printed only with `--show-secret` or `--json`, and only
