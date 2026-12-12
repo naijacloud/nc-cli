@@ -7,6 +7,14 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- `@naijacloud/cli/mcp/remote`: the MCP server as a library, for NaijaCloud to
+  host at `https://mcp.naijacloud.com/mcp` (TGL-3202). Each request runs as its
+  own caller: the token and API address come with the request, and no
+  credentials file or device id on the host is read or written. Every tool is
+  offered except `deploy_function`, which reads local files.
+
 ## [1.14.0] - 2026-12-07
 
 ### Added
