@@ -16,6 +16,14 @@
     "naijacloud": "build/cli.js",
     "njc": "build/cli.js"
   },
+  "//exports": "Only the hosted MCP server is a library (TGL-3202): NaijaCloud's API imports it. The CLI entrypoint is not importable, because loading it runs the CLI.",
+  "exports": {
+    "./mcp/remote": {
+      "types": "./build/mcp/remote.d.ts",
+      "default": "./build/mcp/remote.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "build",
     "schema",

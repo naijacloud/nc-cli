@@ -28,6 +28,7 @@ import {
   resolveToken,
 } from "../auth/credentials.js";
 import type { ResolvedToken } from "../auth/credentials.js";
+import { currentRequestScope } from "./request-scope.js";
 
 export const DEFAULT_API_BASE_URL = "https://api.naijacloud.com";
 const V1_PATH = "/v1";
@@ -68,6 +69,8 @@ export const CLIENT_VERSION: string = ((): string => {
 
 /** Base URL of the NaijaCloud API, overridable via HOSTING_API_BASE_URL. */
 export function apiBaseUrl(): string {
+  const scope = currentRequestScope();
+  if (scope) return scope.baseUrl;
   const override = process.env["HOSTING_API_BASE_URL"]?.trim();
   return (override && override.replace(/\/+$/, "")) || DEFAULT_API_BASE_URL;
 }
@@ -255,6 +258,11 @@ export async function execute<T>(
     accept: "application/json",
     "user-agent": `naijacloud-cli/${CLIENT_VERSION}`,
   };
+  const scope = currentRequestScope();
+  if (scope) {
+    Object.assign(headers, scope.headers);
+    if (scope.userAgent) headers["user-agent"] = scope.userAgent;
+  }
   if (options.body !== undefined) headers["content-type"] = "application/json";
   if (token) headers["authorization"] = `Bearer ${token}`;
   if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
