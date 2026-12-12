@@ -1127,9 +1127,38 @@ naijacloud import supabase retry <importId> storage:avatars
 
 ---
 
-## Register with Claude Code
+## Add NaijaCloud to Claude, Cursor or VS Code
 
-Log in **first**, then add the server:
+### Hosted: nothing to install
+
+NaijaCloud runs this same MCP server at **`https://mcp.naijacloud.com/mcp`**.
+Add it by URL and sign in with your browser:
+
+```bash
+claude mcp add --transport http naijacloud https://mcp.naijacloud.com/mcp
+```
+
+Then run `/mcp` in Claude Code, pick **naijacloud** and sign in. You choose one
+workspace and whether the app may make changes or only look.
+
+- **claude.ai and the Claude desktop app:** Settings → Connectors → Add custom
+  connector, and paste the URL. It then shows up in Claude Code too.
+- **Cursor and VS Code:** add `{ "url": "https://mcp.naijacloud.com/mcp" }` as a
+  server named `naijacloud` in their `mcp.json`.
+- **CI and headless agents:** skip the sign-in and send a workspace API key as
+  `Authorization: Bearer nc_live_…`.
+
+The connection acts as you, inside the workspace you picked and within your
+role there. It cannot send email, manage members or create keys. Remove it at
+any time under **Settings → Connected apps** in the dashboard.
+
+The hosted server has every tool below except `deploy_function`, which deploys
+code from your disk: run the local server for that.
+
+### Local: `naijacloud mcp`
+
+The same server on stdio, using your own login. Log in **first**, then add the
+server:
 
 ```bash
 naijacloud login
@@ -1163,6 +1192,9 @@ For **Claude Desktop**, add this to `claude_desktop_config.json`:
 ```bash
 npx @modelcontextprotocol/inspector node build/cli.js mcp
 ```
+
+The hosted server works in the Inspector too: choose the Streamable HTTP
+transport and the URL above.
 
 The Inspector opens a browser UI where you can list the tools and call them individually — the quickest way to confirm the server works before wiring it into an agent.
 
