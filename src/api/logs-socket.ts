@@ -24,7 +24,7 @@
 
 import process from "node:process";
 
-import { NaijaCloudError, apiBaseUrl } from "./transport.js";
+import { NaijaCloudError, apiBaseUrl, apiLocation } from "./transport.js";
 
 const NAMESPACE = "/logs";
 
@@ -220,7 +220,7 @@ export class LogsSocket {
         }
       };
       const timer = setTimeout(
-        () => settle(new NaijaCloudError(`The log stream at ${apiBaseUrl()} did not answer in time. Try again.`)),
+        () => settle(new NaijaCloudError(`The log stream${apiLocation()} did not answer in time. Try again.`)),
         ACK_TIMEOUT_MS,
       );
 
@@ -295,11 +295,11 @@ export class LogsSocket {
         }
       });
       ws.addEventListener("error", () => {
-        settle(new NaijaCloudError(`Cannot reach the log stream at ${apiBaseUrl()}. Check your connection and try again.`));
+        settle(new NaijaCloudError(`Cannot reach the log stream${apiLocation()}. Check your connection and try again.`));
         this.end("the connection failed");
       });
       ws.addEventListener("close", () => {
-        settle(new NaijaCloudError(`The log stream at ${apiBaseUrl()} closed before it was ready.`));
+        settle(new NaijaCloudError(`The log stream${apiLocation()} closed before it was ready.`));
         this.end("the connection closed");
       });
     });

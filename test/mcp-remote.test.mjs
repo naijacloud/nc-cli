@@ -120,3 +120,18 @@ test("leaves out tools that read the host's disk", async () => {
     api.server.close();
   }
 });
+
+test("never tells a hosted caller the API's internal address", async () => {
+  // Nothing listens here, so the tool's API call fails to connect.
+  const mcp = await host("http://127.0.0.1:9");
+  try {
+    const client = await connect(mcp.url, "nc_oat_alice");
+    const result = await client.callTool({ name: "list_projects", arguments: {} });
+    await client.close();
+    assert.equal(result.isError, true);
+    assert.doesNotMatch(result.content[0].text, /127\.0\.0\.1/);
+    assert.match(result.content[0].text, /Cannot reach the NaijaCloud API\./);
+  } finally {
+    mcp.server.close();
+  }
+});
