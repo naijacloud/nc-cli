@@ -113,7 +113,13 @@ jobs:
         run: |
           cd dist-bin
           if [ "${{ matrix.target }}" = "windows_amd64" ]; then
-            unzip -q "naijacloud_"*"_${{ matrix.target }}.zip"
+            # The Windows runner image stopped shipping unzip (Dec 2026); 7-Zip is
+            # always there.
+            if command -v unzip >/dev/null; then
+              unzip -q "naijacloud_"*"_${{ matrix.target }}.zip"
+            else
+              7z x -y "naijacloud_"*"_${{ matrix.target }}.zip" >/dev/null
+            fi
             ./naijacloud.exe --version
             # No `njc` here: a .zip cannot carry a symlink, so on Windows the
             # alias is created by the installer (a Scoop shim, a WinGet alias).
