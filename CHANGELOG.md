@@ -7,6 +7,8 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-12
+
 ### Added
 
 - `@naijacloud/cli/mcp/remote`: the MCP server as a library, for NaijaCloud to
