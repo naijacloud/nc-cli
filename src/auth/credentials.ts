@@ -17,6 +17,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 
+import { currentRequestScope } from "../api/request-scope.js";
+
 export const CONFIG_DIR = join(homedir(), ".naijacloud");
 export const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 
@@ -45,7 +47,8 @@ export interface StoredCredentials {
   savedAt?: string;
 }
 
-export type TokenSource = "env" | "file";
+/** `remote`: the caller of a hosted MCP request (see api/request-scope.ts). */
+export type TokenSource = "env" | "file" | "remote";
 
 export interface ResolvedToken {
   token: string;
@@ -112,6 +115,10 @@ export function deleteStoredCredentials(): boolean {
  * "Not logged in" message rather than letting a 401 escape.
  */
 export function resolveToken(): ResolvedToken | null {
+  // A hosted request answers for its caller only, never for this machine.
+  const scope = currentRequestScope();
+  if (scope) return { token: scope.token, source: "remote" };
+
   const fromEnv = process.env[TOKEN_ENV_VAR]?.trim();
   if (fromEnv) return { token: fromEnv, source: "env" };
 
@@ -144,6 +151,8 @@ function writeDeviceId(id: string): void {
  * still yields an id for this run, so a read-only home never blocks a login.
  */
 export function deviceId(): string {
+  // A hosted server has no device of its own to remember.
+  if (currentRequestScope()) return randomBytes(32).toString("hex");
   try {
     const existing = readFileSync(DEVICE_FILE, "utf8").trim();
     if (DEVICE_ID.test(existing)) return existing;
@@ -165,7 +174,7 @@ export function deviceId(): string {
  * keeps the CLI right if the API ever starts issuing its own ids.
  */
 export function rememberDeviceId(id: string): void {
-  if (!DEVICE_ID.test(id)) return;
+  if (!DEVICE_ID.test(id) || currentRequestScope()) return;
   try {
     if (readFileSync(DEVICE_FILE, "utf8").trim() === id) return;
   } catch {

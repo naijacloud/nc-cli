@@ -170,7 +170,19 @@ function maskEnvVar(variable: ServiceEnvVar): MaskedEnvVar {
 /* Server                                                                     */
 /* -------------------------------------------------------------------------- */
 
-export function createServer(): McpServer {
+export interface CreateServerOptions {
+  /**
+   * Hosted by NaijaCloud (TGL-3202) rather than run on the user's machine. Tools
+   * that read the server's own disk are left out: on a laptop that disk is the
+   * user's project, on a hosted server it is ours.
+   */
+  remote?: boolean;
+}
+
+/** Tools that read local files, so make no sense on a hosted server. */
+export const LOCAL_ONLY_TOOLS: readonly string[] = ["deploy_function"];
+
+export function createServer(options: CreateServerOptions = {}): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
@@ -821,54 +833,57 @@ export function createServer(): McpServer {
       }),
   );
 
-  server.registerTool(
-    "deploy_function",
-    {
-      title: "Deploy a function",
-      description:
-        "Deploy a function from local code: one .ts/.js/.mjs file or a folder with " +
-        "index.ts (Supabase-compatible: Deno.serve(handler) or export default handler). " +
-        "Without path it looks for ./<name>.ts, ./supabase/functions/<name>/, " +
-        "./functions/<name>/ and ./<name>/ under the server's working directory. Creates " +
-        "the function on first deploy, a new version after. Waits for the build and " +
-        "returns the URL, or ok: false with the error and the build log tail; a failed " +
-        "deploy leaves the previous version live. Name: lower-case letters, numbers and " +
-        "dashes, up to 40 characters. Code limit 20 MB.",
-      inputSchema: {
-        projectId: z.string().min(1).describe("Project id, from list_projects."),
-        name: z.string().min(1).describe("Function name, e.g. send-receipt."),
-        path: z.string().min(1).optional().describe("File or folder holding the code."),
-        environmentId: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Environment id. Omit for the project's production environment (production, else prod, else its oldest)."),
-        entrypoint: z.string().min(1).optional().describe("A folder's entry file, if not index.ts."),
-        tier: z
-          .enum(["free", "starter", "pro", "pro-max", "pro-ultra"])
-          .optional()
-          .describe(
-            "Size of the functions runtime, used only when this deploy creates it. Without it " +
-              "the runtime is Free while the workspace has its one free runtime.",
-          ),
+  // Reads code from the working directory: a hosted server has none of the user's.
+  if (!options.remote) {
+    server.registerTool(
+      "deploy_function",
+      {
+        title: "Deploy a function",
+        description:
+          "Deploy a function from local code: one .ts/.js/.mjs file or a folder with " +
+          "index.ts (Supabase-compatible: Deno.serve(handler) or export default handler). " +
+          "Without path it looks for ./<name>.ts, ./supabase/functions/<name>/, " +
+          "./functions/<name>/ and ./<name>/ under the server's working directory. Creates " +
+          "the function on first deploy, a new version after. Waits for the build and " +
+          "returns the URL, or ok: false with the error and the build log tail; a failed " +
+          "deploy leaves the previous version live. Name: lower-case letters, numbers and " +
+          "dashes, up to 40 characters. Code limit 20 MB.",
+        inputSchema: {
+          projectId: z.string().min(1).describe("Project id, from list_projects."),
+          name: z.string().min(1).describe("Function name, e.g. send-receipt."),
+          path: z.string().min(1).optional().describe("File or folder holding the code."),
+          environmentId: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Environment id. Omit for the project's production environment (production, else prod, else its oldest)."),
+          entrypoint: z.string().min(1).optional().describe("A folder's entry file, if not index.ts."),
+          tier: z
+            .enum(["free", "starter", "pro", "pro-max", "pro-ultra"])
+            .optional()
+            .describe(
+              "Size of the functions runtime, used only when this deploy creates it. Without it " +
+                "the runtime is Free while the workspace has its one free runtime.",
+            ),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    },
-    async ({ projectId, name, path, environmentId, entrypoint, tier }) =>
-      await run(async () => {
-        const outcome = await deployFunction({
-          name,
-          project: projectId,
-          env: environmentId,
-          file: path,
-          entry: entrypoint,
-          tier: tier === undefined ? undefined : parseTier(tier, "compute"),
-          cwd: process.cwd(),
-          command: `naijacloud functions deploy ${name} --project ${projectId} (MCP)`,
-        });
-        return outcome.ok ? ok(outcome) : { ...ok(outcome), isError: true };
-      }),
-  );
+      async ({ projectId, name, path, environmentId, entrypoint, tier }) =>
+        await run(async () => {
+          const outcome = await deployFunction({
+            name,
+            project: projectId,
+            env: environmentId,
+            file: path,
+            entry: entrypoint,
+            tier: tier === undefined ? undefined : parseTier(tier, "compute"),
+            cwd: process.cwd(),
+            command: `naijacloud functions deploy ${name} --project ${projectId} (MCP)`,
+          });
+          return outcome.ok ? ok(outcome) : { ...ok(outcome), isError: true };
+        }),
+    );
+  }
 
   server.registerTool(
     "delete_function",

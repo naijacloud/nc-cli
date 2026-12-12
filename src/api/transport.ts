@@ -28,6 +28,7 @@ import {
   resolveToken,
 } from "../auth/credentials.js";
 import type { ResolvedToken } from "../auth/credentials.js";
+import { currentRequestScope } from "./request-scope.js";
 
 export const DEFAULT_API_BASE_URL = "https://api.naijacloud.com";
 const V1_PATH = "/v1";
@@ -68,8 +69,19 @@ export const CLIENT_VERSION: string = ((): string => {
 
 /** Base URL of the NaijaCloud API, overridable via HOSTING_API_BASE_URL. */
 export function apiBaseUrl(): string {
+  const scope = currentRequestScope();
+  if (scope) return scope.baseUrl;
   const override = process.env["HOSTING_API_BASE_URL"]?.trim();
   return (override && override.replace(/\/+$/, "")) || DEFAULT_API_BASE_URL;
+}
+
+/**
+ * " at <base URL>" for an error message, or nothing inside a hosted request:
+ * there the address is the API's own loopback, which is ours to know and of no
+ * use to the person reading the error.
+ */
+export function apiLocation(): string {
+  return currentRequestScope() ? "" : ` at ${apiBaseUrl()}`;
 }
 
 /** Hosts plain http is allowed to: this machine only. */
@@ -255,6 +267,11 @@ export async function execute<T>(
     accept: "application/json",
     "user-agent": `naijacloud-cli/${CLIENT_VERSION}`,
   };
+  const scope = currentRequestScope();
+  if (scope) {
+    Object.assign(headers, scope.headers);
+    if (scope.userAgent) headers["user-agent"] = scope.userAgent;
+  }
   if (options.body !== undefined) headers["content-type"] = "application/json";
   if (token) headers["authorization"] = `Bearer ${token}`;
   if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
@@ -273,9 +290,9 @@ export async function execute<T>(
     const timedOut = cause instanceof Error && cause.name === "TimeoutError";
     throw new NaijaCloudError(
       timedOut
-        ? `The NaijaCloud API at ${apiBaseUrl()} did not answer within ${Math.round(timeoutMs() / 1000)}s. ` +
+        ? `The NaijaCloud API${apiLocation()} did not answer within ${Math.round(timeoutMs() / 1000)}s. ` +
             "Check your connection and try again, or raise HOSTING_API_TIMEOUT_MS on a slow link."
-        : `Cannot reach the NaijaCloud API at ${apiBaseUrl()}. Check your internet connection and try again.`,
+        : `Cannot reach the NaijaCloud API${apiLocation()}. Check your internet connection and try again.`,
     );
   }
 
@@ -315,7 +332,7 @@ export async function execute<T>(
     // again cannot get past it.
     if (!error && (response.status === 401 || response.status === 403)) {
       throw new NaijaCloudError(
-        `The request was blocked before it reached the NaijaCloud API (HTTP ${response.status} from ${apiBaseUrl()}). ` +
+        `The request was blocked before it reached the NaijaCloud API (HTTP ${response.status}${currentRequestScope() ? "" : ` from ${apiBaseUrl()}`}). ` +
           "A firewall, proxy, VPN or captive portal on your network is the usual cause — " +
           "try another network. Logging in again will not help.",
         { code: "BLOCKED", statusCode: response.status },
