@@ -25,7 +25,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 
 import { runInRequestScope } from "../api/request-scope.js";
 import type { RequestScope } from "../api/request-scope.js";
-import { CLIENT_VERSION } from "../api/transport.js";
+import { CLIENT_HEADER, CLIENT_VERSION } from "../api/transport.js";
 import { createServer, LOCAL_ONLY_TOOLS } from "./server.js";
 
 export type { RequestScope } from "../api/request-scope.js";
@@ -54,7 +54,11 @@ export async function handleRemoteMcpRequest(
   // exactOptionalPropertyTypes reads as not assignable to its own interface.
   await server.connect(transport as unknown as Transport);
   await runInRequestScope(
-    { userAgent: `naijacloud-mcp-remote/${CLIENT_VERSION}`, ...scope },
+    {
+      userAgent: `naijacloud-mcp-remote/${CLIENT_VERSION}`,
+      ...scope,
+      headers: { [CLIENT_HEADER]: `njc-mcp-remote/${CLIENT_VERSION}`, ...scope.headers },
+    },
     () => transport.handleRequest(req, res, body),
   );
 }

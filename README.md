@@ -694,6 +694,8 @@ naijacloud domains rm app.example.com --service api
 
 naijacloud db tables --service shop-db
 naijacloud db query "SELECT 1" --service shop-db
+naijacloud db migrate supabase/migrations --service shop-db --dry-run
+naijacloud init --cursor        # rules for Cursor / AGENTS.md: how to use a Naijacloud Backend
 naijacloud db shell --service shop-db
 
 naijacloud plan show --project shop                    # Standard or Enterprise
@@ -1202,7 +1204,7 @@ The Inspector opens a browser UI where you can list the tools and call them indi
 
 ## Tools
 
-All thirty-seven tools, as the agent sees them:
+All thirty-nine tools, as the agent sees them:
 
 | Tool                  | Parameters                                                   | Notes                                                                                                |
 | --------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -1243,12 +1245,20 @@ All thirty-seven tools, as the agent sees them:
 | `create_backend`      | `projectId`, `environmentId`, `name`, `region`, `tier?`, `template?`, `confirm` | A database with auth, storage and keys (Free by default). Requires `confirm: true`.  |
 | `get_backend_keys`    | `backendId`                                                  | URL, anon key and service-role key (secret: server-side only). Read-only.                            |
 | `import_supabase_dry_run` | `projectId`, `environmentId?`, `supabaseUrl`, `serviceRoleKey`, `connectionString` | Checks a Supabase project and returns the import report. Never starts an import. |
+| `run_migrations`      | `serviceId` \| `backendId`, `files` (or `directory`, local only), `dry_run?`, `split?` | Applies pending `.sql` files to Postgres in **one transaction** (a failure applies none and names the file). Tracked in `public._naijacloud_migrations`; an applied file that changed is refused. |
+| `list_migrations`     | `serviceId` \| `backendId`, `files?` \| `directory?`         | Applied migrations, and with files, which are pending or changed. Read-only.                          |
 
 The MCP surface is deliberately narrower than the CLI's. Static deploys read and
 write the local filesystem, and the database console runs write-capable SQL
 whose guardrails are a terminal prompt — neither survives the translation to a
-tool call an agent makes on its own, so `deploy`, `init` and `db` stay
-CLI-only.
+tool call an agent makes on its own, so `deploy`, `init` and `db query` stay
+CLI-only. Schema changes are the exception: `run_migrations` takes a declared,
+checksummed set of files, all or nothing, which is the shape an agent should
+change a schema in (`db migrate` is the same thing on the command line).
+
+Every request the MCP server sends carries `X-NC-Client: njc-mcp/<version>`
+(`njc-mcp-remote/<version>` when hosted; the CLI sends `njc-cli/<version>`), so
+NaijaCloud can tell its clients apart.
 
 ### Safety behaviour
 

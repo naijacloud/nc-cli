@@ -1,0 +1,36 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.naijacloud/naijacloud",
+  "title": "Naijacloud",
+  "description": "Deploy apps, databases and Supabase-compatible backends on Naijacloud, and run schema migrations.",
+  "websiteUrl": "https://naijacloud.com/docs/cli/mcp",
+  "repository": {
+    "url": "https://github.com/naijacloud/nc-cli",
+    "source": "github"
+  },
+  "version": "1.15.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@naijacloud/cli",
+      "version": "1.15.0",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }],
+      "environmentVariables": [
+        {
+          "name": "HOSTING_API_TOKEN",
+          "description": "A Naijacloud API key (nc_live_…). Optional if you have run `njc login` on this machine.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.naijacloud.com/mcp"
+    }
+  ]
+}

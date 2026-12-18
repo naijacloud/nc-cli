@@ -252,6 +252,25 @@ function urlFor(path: string, query: ExecuteOptions["query"]): string {
 }
 
 /**
+ * Which NaijaCloud client sent a request, as `X-NC-Client: <client>/<version>`
+ * (TGL-1527), so the API can attribute sign-ups and usage to the CLI, the local
+ * MCP server or the hosted one. The user-agent cannot do that on its own: the
+ * local MCP server is the CLI binary and sent the CLI's user-agent.
+ *
+ *   njc-cli/<v>          the `njc` / `naijacloud` commands (the default)
+ *   njc-mcp/<v>          `njc mcp`, the stdio MCP server
+ *   njc-mcp-remote/<v>   the hosted MCP server (set per request in mcp/remote.ts)
+ */
+export const CLIENT_HEADER = "x-nc-client";
+
+let clientTag = `njc-cli/${CLIENT_VERSION}`;
+
+/** Sets the X-NC-Client value for every request this process sends from now on. */
+export function setClientTag(tag: string): void {
+  clientTag = tag;
+}
+
+/**
  * Sends one request to the REST API at `/v1`. `token` is sent as a bearer
  * credential; when omitted the request is anonymous (only signing in and the
  * public price list allow that). Answers `undefined` for `204 No Content`.
@@ -266,6 +285,7 @@ export async function execute<T>(
   const headers: Record<string, string> = {
     accept: "application/json",
     "user-agent": `naijacloud-cli/${CLIENT_VERSION}`,
+    [CLIENT_HEADER]: clientTag,
   };
   const scope = currentRequestScope();
   if (scope) {

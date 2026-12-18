@@ -282,3 +282,33 @@ export function dialectOf(serviceType: string): SqlDialect | "mongodb" {
   if (type === "MYSQL" || type === "MARIADB") return "mysql";
   return "postgres";
 }
+
+/**
+ * Statements in a Postgres migration file that end or start a transaction
+ * (BEGIN, COMMIT, ROLLBACK, …), by their 1-based position. The migration
+ * runner wraps every pending file in one transaction of its own, so a file that
+ * commits part-way would leave a half-applied migration behind on a failure.
+ *
+ * `END` is also COMMIT, except that it closes a SQL-standard function body
+ * (`BEGIN ATOMIC … END`), whose `;`s are not inside quotes; a file with such a
+ * body is not checked for `END`.
+ */
+export function transactionControl(sql: string): string[] {
+  const { statements } = lex(sql, "postgres", false);
+  const atomic = statements.some((tokens) =>
+    tokens.some((token, i) => token.text === "BEGIN" && tokens[i + 1]?.text === "ATOMIC"),
+  );
+  const found: string[] = [];
+  statements.forEach((tokens, i) => {
+    const first = tokens[0]?.text ?? "";
+    const second = tokens[1]?.text ?? "";
+    const control =
+      ["BEGIN", "COMMIT", "ROLLBACK", "ABORT"].includes(first) ||
+      (first === "START" && second === "TRANSACTION") ||
+      (first === "PREPARE" && second === "TRANSACTION") ||
+      (first === "END" && !atomic);
+    // A ROLLBACK TO SAVEPOINT stays inside the transaction.
+    if (control && !(first === "ROLLBACK" && second === "TO")) found.push(`${first} (statement ${i + 1})`);
+  });
+  return found;
+}
