@@ -7,6 +7,25 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- `db migrate [dir]` and the MCP tool `run_migrations` (TGL-1527): apply `.sql`
+  migration files to a Postgres database or a backend's database. Pending files
+  run in one transaction through the database console, so a failure applies
+  none of them and names the file that failed. Applied files are recorded in
+  `public._naijacloud_migrations` (name, checksum, applied_at) and skipped next
+  time; an applied file whose contents changed stops the run. `--dry-run` /
+  `dry_run` lists what would run. `--split` / `split` allows several
+  transactions when the files are over the 100,000-character request limit.
+  Also `db migrations [dir]` and the MCP tool `list_migrations`.
+- `init --cursor`: writes `.cursor/rules/naijacloud-backend.mdc` and a section of
+  `AGENTS.md` telling AI coding tools how to use a Naijacloud Backend (its
+  environment variables, auth, storage, row-level security, and schema changes
+  only through migrations). The rule is also in `templates/cursor/`.
+- Every API request says which client sent it: `X-NC-Client: njc-cli/<v>`,
+  `njc-mcp/<v>` from `njc mcp`, `njc-mcp-remote/<v>` from the hosted server.
+- `server.json` and `mcpName` for the official MCP registry.
+
 ## [1.15.0] - 2026-12-12
 
 ### Added

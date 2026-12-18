@@ -49,6 +49,7 @@ const GROUPS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, st
       ["deploy [dir]", "Build, upload and release a static site"],
       ["redeploy [service]", "Rebuild a repo-connected service from its branch"],
       ["init [dir]", "Write a naijacloud.json, without deploying"],
+      ["init --cursor", "Write AI-tool rules for a Naijacloud Backend"],
       ["schema [--write]", "Print the naijacloud.json JSON Schema"],
     ],
   ],
@@ -72,6 +73,7 @@ const GROUPS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, st
       ["env ls|set|rm|import|pull", "Environment variables on a service"],
       ["domains ls|add|verify|rm", "Custom domains on a service"],
       ["db query|shell|tables", "SQL console; also describe, dump, export"],
+      ["db migrate [dir]", "Apply .sql migrations in one transaction"],
     ],
   ],
   [
@@ -312,6 +314,16 @@ Db options
   with psql -c; --yes skips the question.
   \`db dump\`/\`db export\` print an expiring download URL on stdout.
 
+  \`db migrate [dir]\` applies the .sql files in [dir] (default: the first of
+  naijacloud/migrations, supabase/migrations, migrations) in name order, to a
+  Postgres database. Applied files are recorded in public._naijacloud_migrations
+  and skipped next time; an applied file that was edited stops the run. All
+  pending files run in one transaction, so a failure applies none of them.
+  --dry-run                    List what would run; change nothing
+  --split                      Allow several transactions when the files are
+                               over 100,000 characters together
+  \`db migrations [dir]\` lists applied and pending migrations.
+
 Functions options
   --project <name|id>          Project the function belongs to (required)
   --env <environment>          Environment in the project (default: the
@@ -471,6 +483,12 @@ Init options
   --env <project/environment>  Environment the site will be created in
   --yes                        Accept detected defaults instead of prompting
   --force                      Rewrite an existing naijacloud.json
+  --cursor                     Instead of a manifest, write the rules AI tools
+                               follow for a Naijacloud Backend:
+                               .cursor/rules/naijacloud-backend.mdc and a
+                               section of AGENTS.md (env vars, auth, storage,
+                               row-level security, schema changes only through
+                               migrations). --force replaces an edited rule.
 
 Deploy options
   --name <name>                Site name (first deploy only)
@@ -578,7 +596,7 @@ const COMMANDS: Record<string, CommandSpec> = {
   },
   whoami: { booleans: ["json"], maxPositionals: 0, synopsis: "whoami [--json]" },
   init: {
-    booleans: ["spa", "no-spa", "yes", "force", "json"],
+    booleans: ["spa", "no-spa", "yes", "force", "json", "cursor"],
     values: ["name", "output", "index", "env"],
     maxPositionals: 1,
     synopsis: "init [dir] [options]",
@@ -702,11 +720,12 @@ const COMMANDS: Record<string, CommandSpec> = {
     sections: ["Resource options"],
   },
   db: {
-    booleans: ["json", "yes"],
+    booleans: ["json", "yes", "dry-run", "split"],
     values: ["service", "max-rows", "schema", "format"],
     maxPositionals: 2,
     synopsis:
-      "db query <sql> | shell | tables | describe <table> | dump | export <table>   [--service <s>]",
+      "db query <sql> | shell | tables | describe <table> | dump | export <table>   [--service <s>]\n" +
+      "     | migrate [dir] [--dry-run] | migrations [dir]",
     sections: ["Resource options", "Db options"],
   },
   functions: {
@@ -1116,6 +1135,7 @@ async function main(): Promise<void> {
         yes: flags.has("yes"),
         force: flags.has("force"),
         json: flags.has("json"),
+        cursor: flags.has("cursor"),
       });
       return;
     }
@@ -1679,6 +1699,18 @@ async function main(): Promise<void> {
       const { dbDescribe, dbDump, dbExport, dbQuery, dbShell, dbTables } = await import(
         "./commands/db.js"
       );
+      if (positionals[0] === "migrate" || positionals[0] === "migrations") {
+        const { dbMigrate, dbMigrations } = await import("./commands/migrate.js");
+        const migrateOptions = {
+          service: value(flags, "service"),
+          json: flags.has("json"),
+          yes: flags.has("yes"),
+          dryRun: flags.has("dry-run"),
+          split: flags.has("split"),
+        };
+        await (positionals[0] === "migrate" ? dbMigrate : dbMigrations)(positionals[1], migrateOptions);
+        return;
+      }
       const options = {
         service: value(flags, "service"),
         json: flags.has("json"),
@@ -1724,6 +1756,8 @@ async function main(): Promise<void> {
             "describe",
             "dump",
             "export",
+            "migrate",
+            "migrations",
           ]);
       }
     }

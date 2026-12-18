@@ -62,6 +62,7 @@ import {
   NotLoggedInError,
   SCOPE_BY_TARGET,
   TARGET_BY_SCOPE,
+  setClientTag,
   setEnvVar,
   triggerDeploy,
 } from "../api/index.js";
@@ -69,6 +70,14 @@ import type { BucketEdgeSettings, EnvTarget, FailoverSettings, ServiceEnvVar } f
 import { BACKEND_TEMPLATES, createBackend, getBackendKeys } from "../api/backends.js";
 import { scopeForService } from "../commands/env.js";
 import { checkSupabaseProject } from "../commands/supabase-import.js";
+import {
+  listApplied,
+  migrationTarget,
+  planMigrations,
+  readMigrationDir,
+  runMigrations,
+} from "../commands/migrate.js";
+import type { MigrationFile } from "../commands/migrate.js";
 import { deployFunction } from "../commands/functions.js";
 import { DOWNGRADE_WARNING } from "../commands/plan.js";
 import { pickSource } from "../commands/services.js";
@@ -1557,11 +1566,112 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
       }),
   );
 
+  /* ---------------------------------------------------------------------- */
+  /* Schema migrations                                                      */
+  /* ---------------------------------------------------------------------- */
+
+  const migrationTargetSchema = {
+    serviceId: z.string().min(1).optional().describe("The Postgres service to migrate (get_project lists services)."),
+    backendId: z.string().min(1).optional().describe("Or a backend id (create_backend): its database is migrated."),
+  };
+  const migrationFilesSchema = {
+    files: z
+      .array(
+        z.object({
+          name: z.string().min(1).describe("File name, e.g. 20260101120000_create_todos.sql. Letters, digits, . _ -"),
+          sql: z.string().min(1).describe("The file's SQL."),
+        }),
+      )
+      .optional()
+      .describe("Migration files in the order to apply them."),
+    ...(options.remote
+      ? {}
+      : {
+          directory: z
+            .string()
+            .min(1)
+            .optional()
+            .describe("Instead of files: a local directory; its .sql files run in name order (e.g. supabase/migrations)."),
+        }),
+  };
+
+  const migrationFiles = (input: { files?: MigrationFile[] | undefined; directory?: string | undefined }): MigrationFile[] => {
+    if (input.files && input.directory) throw new Error("Provide files or directory, not both.");
+    if (input.directory) return readMigrationDir(input.directory);
+    if (input.files) return input.files;
+    throw new Error(options.remote ? "Provide files: [{ name, sql }]." : "Provide files: [{ name, sql }], or directory.");
+  };
+
+  server.registerTool(
+    "run_migrations",
+    {
+      title: "Run schema migrations",
+      description:
+        "Apply SQL migration files to a Postgres database or a backend's database. This is how to change " +
+        "a NaijaCloud database's schema: never by hand. Applied files are recorded in " +
+        "public._naijacloud_migrations (name, checksum, applied_at), created if missing. Files already " +
+        "applied are skipped; if an applied file's contents changed the run is refused (write a new file " +
+        "instead). All pending files run in ONE transaction: if any fails, none is applied, and the result " +
+        "names the failing file and the database's error. dry_run=true lists what would run and changes " +
+        "nothing. Limits: 100,000 characters per request (split=true allows several transactions of whole " +
+        "files, stopping at the first failure), about 15 s per request, no BEGIN/COMMIT inside files, no " +
+        "CREATE INDEX CONCURRENTLY, no psql backslash commands. Side effect when not a dry run: changes the " +
+        "database schema and data as the files say.",
+      inputSchema: {
+        ...migrationTargetSchema,
+        ...migrationFilesSchema,
+        dry_run: z.boolean().default(false).describe("List what would run; change nothing."),
+        split: z
+          .boolean()
+          .default(false)
+          .describe("Allow more than one transaction when the files exceed one request. Default false."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    },
+    async (input) =>
+      await run(async () => {
+        const files = migrationFiles(input as { files?: MigrationFile[]; directory?: string });
+        const serviceId = await migrationTarget(input);
+        const result = await runMigrations(serviceId, files, { dryRun: input.dry_run, split: input.split });
+        return result.failed ? { ...ok(result), isError: true } : ok(result);
+      }),
+  );
+
+  server.registerTool(
+    "list_migrations",
+    {
+      title: "List schema migrations",
+      description:
+        "The migrations recorded as applied on a Postgres database (public._naijacloud_migrations), " +
+        "oldest first. Give files (or a directory, locally) to also see which are pending and which " +
+        "were edited after being applied. Read-only.",
+      inputSchema: { ...migrationTargetSchema, ...migrationFilesSchema },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async (input) =>
+      await run(async () => {
+        const given = input as { files?: MigrationFile[]; directory?: string };
+        const files = given.files || given.directory ? migrationFiles(given) : [];
+        const serviceId = await migrationTarget(input);
+        const { tableExists, applied } = await listApplied(serviceId);
+        const body: Record<string, unknown> = { serviceId, tableExists, applied };
+        if (files.length > 0) {
+          const plan = planMigrations(files, applied);
+          body["pending"] = plan.pending.map((f) => f.name);
+          body["changedSinceApplied"] = plan.changed.map((c) => c.name);
+          body["appliedNotInFiles"] = plan.appliedNotInFiles;
+        }
+        return ok(body);
+      }),
+  );
+
   return server;
 }
 
 /** Starts the server on stdio and resolves once the transport is connected. */
 export async function startMcpServer(): Promise<void> {
+  // Every API call from here on says it came from the MCP server, not the CLI.
+  setClientTag(`njc-mcp/${CLIENT_VERSION}`);
   const server = createServer();
   const transport = new StdioServerTransport();
   await server.connect(transport);

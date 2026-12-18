@@ -13,8 +13,8 @@
  * there, in which case it is carried over untouched.
  */
 
-import { existsSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 
 import { askManifestBasics } from "../deploy-static/configure.js";
@@ -27,6 +27,7 @@ import {
   writeManifest,
 } from "../deploy-static/manifest.js";
 import type { Manifest } from "../deploy-static/manifest.js";
+import { CURSOR_RULE, withAgentsSection } from "../ai-rules.js";
 import { programName } from "../program-name.js";
 import { resolveEnvironmentId } from "./resolve.js";
 import { CancelledError, isInteractive, requireTty, write } from "../terminal.js";
@@ -46,10 +47,65 @@ export interface InitOptions {
   /** Environment the site will be created in, as an id or `project/environment`. */
   env: string | undefined;
   json: boolean;
+  /** Write the AI-tool rules for a Naijacloud Backend instead of a manifest. */
+  cursor?: boolean;
+}
+
+export const CURSOR_RULE_PATH = ".cursor/rules/naijacloud-backend.mdc";
+
+/**
+ * `init --cursor`: tells AI coding tools how to use a Naijacloud Backend
+ * (TGL-1527). Writes the Cursor rule, and adds or refreshes a marked section
+ * of AGENTS.md, which other tools read. No login, no network.
+ *
+ * The rule file is ours, but a user may have edited it, so a different file
+ * already there is only replaced with --force. The AGENTS.md section sits
+ * between markers and is always refreshed; the rest of the file is untouched.
+ */
+export function initAiRules(root: string, options: { force: boolean; json: boolean }): void {
+  const rulePath = join(root, CURSOR_RULE_PATH);
+  const agentsPath = join(root, "AGENTS.md");
+  const written: string[] = [];
+
+  const current = existsSync(rulePath) ? readFileSync(rulePath, "utf8") : null;
+  if (current !== null && current !== CURSOR_RULE && !options.force) {
+    throw new Error(
+      `${relative(process.cwd(), rulePath) || CURSOR_RULE_PATH} already exists and differs. ` +
+        "Re-run with --force to replace it.",
+    );
+  }
+  if (current !== CURSOR_RULE) {
+    mkdirSync(dirname(rulePath), { recursive: true });
+    writeFileSync(rulePath, CURSOR_RULE);
+    written.push(rulePath);
+  }
+
+  const agents = existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null;
+  const nextAgents = withAgentsSection(agents);
+  if (nextAgents !== agents) {
+    writeFileSync(agentsPath, nextAgents);
+    written.push(agentsPath);
+  }
+
+  if (options.json) {
+    process.stdout.write(`${JSON.stringify({ ok: true, written, rule: rulePath, agents: agentsPath }, null, 2)}\n`);
+    return;
+  }
+  for (const path of written) process.stdout.write(`${path}\n`);
+  write(
+    written.length === 0
+      ? "The Naijacloud Backend rules are already up to date.\n"
+      : `Wrote the Naijacloud Backend rules for AI tools (${written.length} file${written.length === 1 ? "" : "s"}). ` +
+          `Schema changes go through \`${programName()} db migrate\` or the run_migrations MCP tool.\n`,
+  );
 }
 
 export async function init(options: InitOptions): Promise<void> {
   const root = resolve(process.cwd(), options.dir ?? ".");
+  if (options.cursor) {
+    initAiRules(root, { force: options.force, json: options.json });
+    return;
+  }
   const manifestPath = join(root, MANIFEST_FILENAME);
 
   // Only the manifest in *this* directory counts. Unlike deploy, init does not
