@@ -1,6 +1,6 @@
 {
   "name": "@naijacloud/cli",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "//mcpName": "The official MCP registry's name for this server (server.json). The registry checks the npm package carries it.",
   "mcpName": "io.github.naijacloud/naijacloud",
   "description": "Command-line interface for NaijaCloud hosting: authenticate, and manage projects, services, deployments, domains and environment variables. Also serves those operations to AI agents over MCP via `naijacloud mcp`.",

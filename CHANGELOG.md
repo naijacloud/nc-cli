@@ -7,6 +7,8 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-19
+
 ### Added
 
 - `db migrate [dir]` and the MCP tool `run_migrations` (TGL-1527): apply `.sql`
