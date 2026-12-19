@@ -93,6 +93,8 @@ const GROUPS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, st
       ["import supabase retry <id>", "Retry one failed item: <id> <key>"],
       ["backend list|create", "A project's backends; create one"],
       ["backend keys|open|delete <b>", "Its keys, its dashboard page, or delete it"],
+      ["backend urls <b>", "Sign-in Site URL and redirect URLs; change them"],
+      ["backend site-url <b> <url>", "Set where sign-in sends people back to"],
     ],
   ],
   [
@@ -405,6 +407,11 @@ Backend options
                                create: size (default free)
   --template <empty|paystack|flutterwave|whatsapp>
                                create: what it starts with (default empty)
+  --site-url <url>             urls: set the Site URL (where sign-in, email
+                               confirmation and password-reset links land)
+  --redirect-urls <a,b>        urls: replace the redirect URLs ("" empties them)
+  --add-redirect-url <url>     urls: add one redirect URL
+  --remove-redirect-url <url>  urls: remove one redirect URL
   --show-secret                keys: also print the service-role key
   --delete-database            delete: delete its database too (kept otherwise)
   --yes                        delete: skip the confirmation
@@ -412,6 +419,11 @@ Backend options
 
   keys prints the URL and the anon key; the service-role key bypasses
   row-level security, so it is printed only with --show-secret or --json.
+
+  Sign-in URLs must be https (http only for localhost) or an app link like
+  myapp://callback. A * matches part of a name, like https://*.myapp.com/**,
+  but never a whole site: https://*.com is refused. Changing them restarts
+  the backend's auth server. Workspace admins only.
 
 Argus options
   --release <version>          The release your app's SDK reports (or ARGUS_RELEASE)
@@ -761,9 +773,22 @@ const COMMANDS: Record<string, CommandSpec> = {
   },
   backend: {
     booleans: ["json", "yes", "show-secret", "delete-database"],
-    values: ["project", "environment", "name", "region", "tier", "template"],
-    maxPositionals: 2,
-    synopsis: "backend list | create | keys <backend> | open <backend> | delete <backend>   --project <p>",
+    values: [
+      "project",
+      "environment",
+      "name",
+      "region",
+      "tier",
+      "template",
+      "site-url",
+      "redirect-urls",
+      "add-redirect-url",
+      "remove-redirect-url",
+    ],
+    maxPositionals: 3,
+    synopsis:
+      "backend list | create | keys <backend> | open <backend> | delete <backend>\n" +
+      "        | urls <backend> [--site-url <url>] [--add-redirect-url <url>] | site-url <backend> <url>   --project <p>",
     sections: ["Backend options"],
   },
   plan: {
@@ -1903,8 +1928,36 @@ async function main(): Promise<void> {
             json,
           });
           return;
+        case "urls":
+          await backends.backendUrls(backend("urls"), {
+            project,
+            siteUrl: value(flags, "site-url"),
+            redirectUrls: flags.get("redirect-urls"),
+            addRedirectUrl: value(flags, "add-redirect-url"),
+            removeRedirectUrl: value(flags, "remove-redirect-url"),
+            json,
+          });
+          return;
+        case "site-url":
+          await backends.backendUrls(backend("site-url"), {
+            project,
+            siteUrl: required(positionals[2], "A URL", "backend site-url <name|id> <url> --project <p>"),
+            redirectUrls: undefined,
+            addRedirectUrl: undefined,
+            removeRedirectUrl: undefined,
+            json,
+          });
+          return;
         default:
-          throw unknownSubcommand("backend", positionals[0], ["list", "create", "keys", "open", "delete"]);
+          throw unknownSubcommand("backend", positionals[0], [
+            "list",
+            "create",
+            "keys",
+            "open",
+            "delete",
+            "urls",
+            "site-url",
+          ]);
       }
     }
 

@@ -1,5 +1,5 @@
 /**
- * `naijacloud backend list | create | keys | open | delete`.
+ * `naijacloud backend list | create | keys | open | delete | urls | site-url`.
  *
  * A backend is a NaijaCloud database with auth, storage and keys in front of
  * it, the shape a Supabase client expects. The `/v1` routes behind these
@@ -17,9 +17,11 @@ import {
   createBackend,
   deleteBackend,
   getBackend,
+  getBackendAuthUrls,
   getProjectTree,
   keysOf,
   listBackends,
+  setBackendAuthUrls,
 } from "../api/index.js";
 import type { Backend, BackendTemplate, ServiceTier } from "../api/index.js";
 import { select } from "../interactive.js";
@@ -281,4 +283,75 @@ export async function backendDelete(
   process.stdout.write(
     `Deleted backend ${backend.name}.${options.deleteDatabase ? " Its database was deleted too." : " Its database was kept."}\n`,
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* urls / site-url (TGL-3607)                                                 */
+/* -------------------------------------------------------------------------- */
+
+export interface BackendUrlsOptions {
+  project: string | undefined;
+  siteUrl: string | undefined;
+  /** Replaces the whole list: comma-separated, "" empties it. */
+  redirectUrls: string | undefined;
+  addRedirectUrl: string | undefined;
+  removeRedirectUrl: string | undefined;
+  json: boolean;
+}
+
+/** `--redirect-urls a,b`: URLs never contain a comma (the API refuses them). */
+export function parseUrlList(raw: string): string[] {
+  return [...new Set(raw.split(",").map((url) => url.trim()).filter(Boolean))];
+}
+
+/**
+ * Shows a backend's Site URL and redirect URLs, or changes them. With
+ * --add-redirect-url / --remove-redirect-url the current list is read first
+ * and sent back whole, as the API takes it.
+ */
+export async function backendUrls(reference: string, options: BackendUrlsOptions): Promise<void> {
+  const editsList =
+    options.redirectUrls !== undefined ||
+    options.addRedirectUrl !== undefined ||
+    options.removeRedirectUrl !== undefined;
+  if (options.redirectUrls !== undefined && (options.addRedirectUrl !== undefined || options.removeRedirectUrl !== undefined)) {
+    throw new Error("Use --redirect-urls to replace the list, or --add-redirect-url / --remove-redirect-url to edit it, not both.");
+  }
+  if (options.siteUrl !== undefined && options.siteUrl.trim() === "") {
+    throw new Error("--site-url needs a URL, like https://myapp.com.");
+  }
+  const { backend } = await resolveBackend(reference, options.project);
+  const current = await getBackendAuthUrls(backend.id);
+  let result = current;
+  if (options.siteUrl !== undefined || editsList) {
+    let list: string[] | undefined;
+    if (options.redirectUrls !== undefined) list = parseUrlList(options.redirectUrls);
+    else if (editsList) {
+      list = [...current.redirectAllowList];
+      const add = options.addRedirectUrl?.trim();
+      const remove = options.removeRedirectUrl?.trim();
+      if (remove) {
+        if (!list.includes(remove)) {
+          throw new Error(`${remove} is not one of ${backend.name}'s redirect URLs.`);
+        }
+        list = list.filter((url) => url !== remove);
+      }
+      if (add && !list.includes(add)) list.push(add);
+    }
+    result = await setBackendAuthUrls(backend.id, {
+      siteUrl: options.siteUrl?.trim(),
+      redirectAllowList: list,
+    });
+  }
+  if (options.json) {
+    printJson({ id: backend.id, name: backend.name, ...result });
+    return;
+  }
+  printDetail([
+    ["Site URL", result.siteUrl || "-"],
+    ["Redirect URLs", result.redirectAllowList.length ? result.redirectAllowList.join(", ") : "(none)"],
+  ]);
+  if (result !== current) {
+    write(`\nSaved. ${backend.name}'s sign-in restarts with these URLs.\n`);
+  }
 }
