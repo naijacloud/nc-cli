@@ -1093,6 +1093,23 @@ naijacloud backend delete api --project shop          # asks; --yes, --delete-da
 service-role key bypasses row-level security, so `keys` prints it only with
 `--show-secret` or `--json`.
 
+Sign-in sends people back to the backend's **Site URL** (confirmation,
+magic-link and password-reset emails land there too) or to one of its
+**redirect URLs**:
+
+```bash
+naijacloud backend urls api --project shop                       # show them
+naijacloud backend site-url api https://shop.ng --project shop
+naijacloud backend urls api --project shop --add-redirect-url 'https://*.shop.ng/**'
+naijacloud backend urls api --project shop --remove-redirect-url http://localhost:3000
+naijacloud backend urls api --project shop --redirect-urls ''    # empty the list
+```
+
+URLs must be https (http only for localhost) or an app link like
+`myapp://callback`. A `*` matches part of a name, never a whole site, so
+`https://*.com` is refused. Saving restarts the backend's sign-in, and needs a
+workspace admin.
+
 `import supabase` moves a Supabase project onto a new backend. It is a dry run
 unless `--apply` is given: it reads the Supabase project, changes nothing on
 either side, and prints what it found.

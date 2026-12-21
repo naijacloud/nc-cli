@@ -119,3 +119,40 @@ export async function deleteBackend(backendId: string, deleteDatabase: boolean):
     query: { deleteDatabase },
   });
 }
+
+/**
+ * A backend's sign-in URLs (TGL-3607), from `V1BackendAuthSettings`: the Site
+ * URL (where confirmation, magic-link and reset emails send people, and the
+ * default redirect after sign-in) and the other URLs `redirectTo` may use.
+ *
+ *     GET   /v1/backends/{backendId}/auth/settings
+ *     PATCH /v1/backends/{backendId}/auth/settings   { siteUrl?, redirectAllowList? }
+ *
+ * The API checks each URL (https, http only for localhost, no wildcard wide
+ * enough to match other people's sites, no private hosts) and restarts the
+ * backend's auth server with them.
+ */
+export interface BackendAuthUrls {
+  siteUrl: string;
+  redirectAllowList: string[];
+}
+
+function urlsOf(settings: Partial<BackendAuthUrls>): BackendAuthUrls {
+  return { siteUrl: settings.siteUrl ?? "", redirectAllowList: [...(settings.redirectAllowList ?? [])] };
+}
+
+export async function getBackendAuthUrls(backendId: string): Promise<BackendAuthUrls> {
+  return urlsOf(await authed<Partial<BackendAuthUrls>>("GET", `/backends/${seg(backendId)}/auth/settings`));
+}
+
+export async function setBackendAuthUrls(
+  backendId: string,
+  change: { siteUrl?: string | undefined; redirectAllowList?: string[] | undefined },
+): Promise<BackendAuthUrls> {
+  const body: { siteUrl?: string; redirectAllowList?: string[] } = {};
+  if (change.siteUrl !== undefined) body.siteUrl = change.siteUrl;
+  if (change.redirectAllowList !== undefined) body.redirectAllowList = change.redirectAllowList;
+  return urlsOf(
+    await authed<Partial<BackendAuthUrls>>("PATCH", `/backends/${seg(backendId)}/auth/settings`, { body }),
+  );
+}

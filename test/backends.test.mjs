@@ -172,10 +172,94 @@ test("delete without --yes and without a terminal refuses", () => {
 test("the backend command parses its subcommands and flags", () => {
   const result = spawnSync(process.execPath, [CLI, "backend", "frobnicate"], { encoding: "utf8" });
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /Use one of: list, create, keys, open, delete/);
+  assert.match(result.stderr, /Use one of: list, create, keys, open, delete, urls, site-url/);
   const help = spawnSync(process.execPath, [CLI, "backends", "--help"], { encoding: "utf8" });
   assert.equal(help.status, 0);
   assert.match(help.stdout, /--show-secret/);
+  assert.match(help.stdout, /--add-redirect-url/);
+});
+
+// ---- sign-in URLs (TGL-3607) ----
+
+const SETTINGS = { siteUrl: "http://localhost:3000", redirectAllowList: ["https://*.shop.ng/**"], signupEnabled: true };
+const getBackendRoute = ["GET", /^\/backends\/[^/]+$/, backend()];
+const getSettings = ["GET", /^\/backends\/[^/]+\/auth\/settings$/, SETTINGS];
+const patchSettings = ["PATCH", /^\/backends\/[^/]+\/auth\/settings$/, (r) => ({ ...SETTINGS, ...r.body })];
+const urlOptions = (o) => ({
+  project: undefined,
+  siteUrl: undefined,
+  redirectUrls: undefined,
+  addRedirectUrl: undefined,
+  removeRedirectUrl: undefined,
+  json: false,
+  ...o,
+});
+
+test("urls with no flags only reads the Site URL and redirect URLs", async () => {
+  const result = await run([getBackendRoute, getSettings], () => be.backendUrls(BACKEND, urlOptions({})));
+  assert.equal(result.error, undefined);
+  assert.ok(!result.sent.some((r) => r.method === "PATCH"));
+  assert.match(result.out, /Site URL:\s+http:\/\/localhost:3000/);
+  assert.match(result.out, /Redirect URLs:\s+https:\/\/\*\.shop\.ng\/\*\*/);
+});
+
+test("site-url sends only the Site URL", async () => {
+  const result = await run([getBackendRoute, getSettings, patchSettings], () =>
+    be.backendUrls(BACKEND, urlOptions({ siteUrl: " https://shop.ng " })),
+  );
+  assert.equal(result.error, undefined);
+  const patch = result.sent.find((r) => r.method === "PATCH");
+  assert.equal(patch.path, `/backends/${BACKEND}/auth/settings`);
+  assert.deepEqual(patch.body, { siteUrl: "https://shop.ng" });
+  assert.match(result.err, /Saved/);
+});
+
+test("adding and removing a redirect URL sends the whole list back", async () => {
+  const added = await run([getBackendRoute, getSettings, patchSettings], () =>
+    be.backendUrls(BACKEND, urlOptions({ addRedirectUrl: "myapp://callback" })),
+  );
+  assert.deepEqual(added.sent.find((r) => r.method === "PATCH").body, {
+    redirectAllowList: ["https://*.shop.ng/**", "myapp://callback"],
+  });
+  const removed = await run([getBackendRoute, getSettings, patchSettings], () =>
+    be.backendUrls(BACKEND, urlOptions({ removeRedirectUrl: "https://*.shop.ng/**", json: true })),
+  );
+  assert.deepEqual(removed.sent.find((r) => r.method === "PATCH").body, { redirectAllowList: [] });
+  assert.deepEqual(JSON.parse(removed.out).redirectAllowList, []);
+  const missing = await run([getBackendRoute, getSettings, patchSettings], () =>
+    be.backendUrls(BACKEND, urlOptions({ removeRedirectUrl: "https://nope.ng" })),
+  );
+  assert.match(missing.error.message, /not one of shop's redirect URLs/);
+});
+
+test("--redirect-urls replaces the list; an empty value empties it", async () => {
+  const replaced = await run([getBackendRoute, getSettings, patchSettings], () =>
+    be.backendUrls(BACKEND, urlOptions({ redirectUrls: "https://a.ng/**, https://a.ng/**,http://localhost:5173" })),
+  );
+  assert.deepEqual(replaced.sent.find((r) => r.method === "PATCH").body, {
+    redirectAllowList: ["https://a.ng/**", "http://localhost:5173"],
+  });
+  const emptied = await run([getBackendRoute, getSettings, patchSettings], () =>
+    be.backendUrls(BACKEND, urlOptions({ redirectUrls: "" })),
+  );
+  assert.deepEqual(emptied.sent.find((r) => r.method === "PATCH").body, { redirectAllowList: [] });
+  const both = await run([], () =>
+    be.backendUrls(BACKEND, urlOptions({ redirectUrls: "https://a.ng", addRedirectUrl: "https://b.ng" })),
+  );
+  assert.match(both.error.message, /not both/);
+  assert.equal(both.sent.length, 0);
+});
+
+test("the API's refusal reaches the user", async () => {
+  const refused = [
+    "PATCH",
+    /auth\/settings$/,
+    { status: 400, body: { error: { code: "BAD_REQUEST", message: "Redirect URL \"https://*.com\" matches sites that aren't yours.", requestId: "r" } } },
+  ];
+  const result = await run([getBackendRoute, getSettings, refused], () =>
+    be.backendUrls(BACKEND, urlOptions({ addRedirectUrl: "https://*.com" })),
+  );
+  assert.match(result.error.message, /matches sites that aren't yours/);
 });
 
 async function callTool(routes, name, args) {
