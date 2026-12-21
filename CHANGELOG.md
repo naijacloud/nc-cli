@@ -7,6 +7,13 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-21
+
+### Added
+
+- `backend urls` and `backend site-url` (TGL-3607): show and set where a
+  Backend's sign-in sends people back to, its Site URL and redirect URLs.
+
 ## [1.16.0] - 2026-12-19
 
 ### Added
