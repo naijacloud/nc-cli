@@ -7,6 +7,8 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-22
+
 ### Added
 
 - MCP tool `get_service_logs`: what a running service prints, on the local and
