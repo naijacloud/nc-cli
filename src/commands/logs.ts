@@ -7,6 +7,9 @@
  * Without --follow it prints the most recent lines and exits; with it, it keeps
  * printing as the app writes until Ctrl-C, reconnecting on its own when the
  * link drops and skipping the lines it already printed.
+ *
+ * The gateway takes a login session only. With a workspace API key the same
+ * lines are read over REST instead (../api/service-logs.ts), and --follow polls.
  */
 
 import process from "node:process";
@@ -14,6 +17,8 @@ import process from "node:process";
 import { NaijaCloudError, NotLoggedInError, requestToken } from "../api/index.js";
 import { LogsSocket } from "../api/logs-socket.js";
 import type { JoinAck, OlderLogsAck, RuntimeLogLine, RuntimeLogStatus } from "../api/logs-socket.js";
+import { getServiceLogs, getServiceLogsSince } from "../api/service-logs.js";
+import type { ServiceLogLine } from "../api/service-logs.js";
 import { programName } from "../program-name.js";
 import { write } from "../terminal.js";
 import { requireService } from "./resolve.js";
@@ -27,6 +32,9 @@ const MAX_PAGE = 500;
 /** Without --follow and without range support: how long a quiet stream counts as "done". */
 const QUIET_MS = 1_500;
 const COLLECT_MAX_MS = 10_000;
+
+/** With an API key, how often --follow asks for new lines. */
+const POLL_MS = 2_000;
 
 /** Reconnect backoff when a followed stream drops. */
 const RETRY_MAX_MS = 30_000;
@@ -43,11 +51,13 @@ export interface LogsOptions {
   json: boolean;
   /** Stops --follow, as Ctrl-C does. */
   signal?: AbortSignal | undefined;
+  /** With an API key, the pause between two reads of --follow. */
+  pollMs?: number | undefined;
   /** Where the lines go; stdout unless given. */
   out?: ((text: string) => void) | undefined;
 }
 
-/** Workspace API keys (`nc_live_…`) — accepted by `/v1`, not by the log gateway. */
+/** Workspace API keys (`nc_live_…`): accepted by `/v1`, not by the log gateway. */
 function isApiKey(token: string): boolean {
   return /^nc_(live|test)_/.test(token);
 }
@@ -81,21 +91,6 @@ export class SeenLines {
     }
     return true;
   }
-}
-
-/** The bearer token the gateway will take, or an error saying why not. */
-function gatewayToken(): string {
-  const resolved = requestToken();
-  if (!resolved) throw new NotLoggedInError();
-  if (isApiKey(resolved.token)) {
-    throw new NaijaCloudError(
-      "Runtime logs stream from the dashboard's log gateway, which takes a login session, " +
-        `not a workspace API key. Run '${programName()} login' with your email and password, ` +
-        "or read the logs in the dashboard.",
-      { code: "API_KEY_NOT_ACCEPTED" },
-    );
-  }
-  return resolved.token;
 }
 
 /** A gateway refusal, in the CLI's words. */
@@ -157,12 +152,20 @@ export async function logs(options: LogsOptions): Promise<void> {
     "logs <service> [--follow]",
     { project: options.project },
   );
-  const token = gatewayToken();
+  const resolved = requestToken();
+  if (!resolved) throw new NotLoggedInError();
+  const { token } = resolved;
 
   const out = options.out ?? ((text: string) => void process.stdout.write(text));
   const print = (line: RuntimeLogLine): void => {
     out(options.json ? `${JSON.stringify(line)}\n` : formatLine(line, options.timestamps));
   };
+
+  if (isApiKey(token)) {
+    if (options.follow) await poll(serviceId, print, options.signal, options.pollMs);
+    else await recentOverRest(serviceId, options, print);
+    return;
+  }
 
   if (options.follow) {
     await follow(serviceId, token, print, options.signal);
@@ -348,4 +351,109 @@ async function follow(
 function pause(attempt: number): Promise<void> {
   const ms = Math.min(RETRY_MAX_MS, 1_000 * 2 ** Math.max(0, attempt - 1));
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/* -------------------------------------------------------------------------- */
+/* With an API key: the same lines over REST                                  */
+/* -------------------------------------------------------------------------- */
+
+function fromRest(serviceId: string, line: ServiceLogLine): RuntimeLogLine {
+  return {
+    serviceId,
+    stream: "STDOUT",
+    line: line.line,
+    at: new Date(line.timestamp).toISOString(),
+    ts: line.timestamp,
+    timestamped: true,
+  };
+}
+
+const NOT_RUNNING = "is not running: it has not started yet, is asleep, or is suspended";
+
+async function recentOverRest(
+  serviceId: string,
+  options: LogsOptions,
+  print: (line: RuntimeLogLine) => void,
+): Promise<void> {
+  const page = await getServiceLogs(serviceId, { limit: Math.min(options.limit ?? DEFAULT_LINES, MAX_PAGE) });
+  if (!page.available) {
+    throw new NaijaCloudError("The logs could not be read right now. Try again in a minute.");
+  }
+  for (const line of page.data) print(fromRest(serviceId, line));
+  if (page.data.length > 0 || options.json) return;
+  write(page.running ? `No recent log lines from service ${serviceId}.\n` : `Service ${serviceId} ${NOT_RUNNING}.\n`);
+}
+
+/** True for a refusal that asking again cannot change (a bad key, a wrong id). */
+function isFinal(error: unknown): boolean {
+  const status = error instanceof NaijaCloudError ? error.statusCode : undefined;
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+/**
+ * --follow with an API key: the recent lines, then whatever was printed after
+ * the last one, every couple of seconds until Ctrl-C.
+ */
+async function poll(
+  serviceId: string,
+  print: (line: RuntimeLogLine) => void,
+  signal?: AbortSignal,
+  pollMs = POLL_MS,
+): Promise<void> {
+  let stopping = signal?.aborted ?? false;
+  let wake: (() => void) | undefined;
+  const stop = (): void => {
+    stopping = true;
+    wake?.();
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  signal?.addEventListener("abort", stop, { once: true });
+
+  let last: string | undefined;
+  let started = false;
+  let failures = 0;
+  let note: string | undefined;
+  /** Says a change of state once, not on every read. */
+  const say = (text: string | undefined): void => {
+    if (text && text !== note) write(`… ${text}\n`);
+    note = text;
+  };
+
+  try {
+    while (!stopping) {
+      try {
+        const page = last
+          ? await getServiceLogsSince(serviceId, last)
+          : { ...(await getServiceLogs(serviceId, { limit: DEFAULT_LINES })), truncated: false };
+        if (stopping) break;
+        if (!started) write(`Following service ${serviceId}. Ctrl-C to stop.\n`);
+        started = true;
+        failures = 0;
+        if (!page.available) say("the logs cannot be read right now; trying again");
+        else if (!page.running) say(`the service ${NOT_RUNNING}; waiting`);
+        else say(undefined);
+        if (page.truncated) write("… the app printed more than could be read; some lines were skipped\n");
+        for (const line of page.data) print(fromRest(serviceId, line));
+        last = page.data.at(-1)?.timestamp ?? last;
+      } catch (error) {
+        if (!started || isFinal(error)) throw error;
+        failures += 1;
+        say("lost the connection; trying again");
+      }
+      if (stopping) break;
+      const wait = Math.min(RETRY_MAX_MS, pollMs * 2 ** Math.min(failures, 4));
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, wait);
+        wake = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+    }
+  } finally {
+    process.removeListener("SIGINT", stop);
+    process.removeListener("SIGTERM", stop);
+    signal?.removeEventListener("abort", stop);
+  }
 }

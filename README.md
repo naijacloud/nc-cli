@@ -747,8 +747,9 @@ naijacloud logs api -f --json | jq   # one JSON object per line
 ```
 
 `--follow` reconnects on its own when the link drops and never prints a line
-twice. The stream takes your login session (`naijacloud login`), not an
-`nc_live_` API key, and needs Node.js 22 or newer (or the standalone binary).
+twice. With a login session it streams, which needs Node.js 22 or newer (or the
+standalone binary). With an `nc_live_` API key that has the **Deploys** scope it
+asks for new lines every two seconds instead. The MCP tool is `get_service_logs`.
 
 ### Recent requests
 
@@ -1231,7 +1232,8 @@ All thirty-nine tools, as the agent sees them:
 | `get_deployment`      | `deploymentId`                                               | Status, branch, commit, and failure reason. Read-only.                                               |
 | `create_deployment`   | `serviceId`, `branch?`, `commit?`                            | Triggers a build + release. Read the environment note below.                                         |
 | `delete_deployment`   | `deploymentId`, `confirm`                                    | **Cancels** — see below. Requires `confirm: true`.                                                   |
-| `get_deployment_logs` | `deploymentId`, `limit?`                                     | Build/runtime lines with level and stream. Read-only.                                                |
+| `get_deployment_logs` | `deploymentId`, `limit?`                                     | Build and startup lines with level and stream. Read-only.                                            |
+| `get_service_logs`    | `serviceId`, `after?`, `before?`, `limit?`                    | What the running app prints. Poll with `after` to follow it. Read-only.                              |
 | `list_domains`        | `serviceId` \| `projectId`                                   | Custom domains + the DNS records they need. Read-only.                                               |
 | `add_domain`          | `serviceId`, `domain`                                        | Attaches a domain; returns the DNS `records` to create (A records or CNAME + TXT, per region).       |
 | `create_service`      | `environmentId`, `name`, one of `repoFullName`/`gitUrl`/`image`, `type?`, … , `confirm` | Creates a web service or cron job (Free by default) and queues its build. Requires `confirm: true`. |

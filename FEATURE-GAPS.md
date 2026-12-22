@@ -354,11 +354,12 @@ Engine.IO/socket.io the gateway needs over the runtime's own `WebSocket` (no new
 dependency), and `src/commands/logs.ts` is the command. Without `--follow` it asks
 `olderServiceLogs` for a page before now, falling back to the joined tail's
 backlog on a node that cannot page. `--deployment` was not added: build output
-is `deployments logs <id>`. The gateway takes a login session only, not an
-`nc_live_` API key, so the command refuses a key with that explanation. The
+is `deployments logs <id>`. The gateway takes a login session only, so
+with an `nc_live_` API key the command reads `GET /v1/services/{id}/logs` instead
+(`src/api/service-logs.ts`), as the MCP tool `get_service_logs` does. The
 rest of this section is the design it was built to.
 
-**There is no GraphQL query for runtime logs.** `deploymentLogs` returns *build*
+**There was no query for runtime logs when this was written.** `deploymentLogs` returns *build*
 output only, which is what `get_deployment_logs` surfaces today. Live runtime
 output exists exclusively over the socket.io gateway:
 

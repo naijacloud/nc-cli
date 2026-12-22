@@ -251,15 +251,79 @@ test("logs with a rejected session says to log in again", { skip: !hasWebSocket 
   });
 });
 
-test("logs refuses a workspace API key before connecting", async () => {
+/* -------------------------------------------------------------------------- */
+/* With an API key: over REST                                                 */
+/* -------------------------------------------------------------------------- */
+
+const stamp = (n) => `2026-12-22T19:00:${String(n).padStart(2, "0")}.000000001Z`;
+const restPage = (ns, over = {}) => ({
+  running: true,
+  available: true,
+  hasMore: false,
+  data: ns.map((n) => ({ timestamp: stamp(n), line: `line ${n}` })),
+  ...over,
+});
+
+/** Runs `logs` with an API key against `answer(query, callIndex)`. */
+async function withKey(options, answer) {
+  const { stubApi } = await import("./rest-stub.mjs");
   const previous = process.env.HOSTING_API_TOKEN;
   process.env.HOSTING_API_TOKEN = "nc_live_abc";
+  let calls = 0;
+  const { sent, restore } = stubApi([["GET", /\/logs$/, (r) => answer(r.query, calls++)]]);
   try {
-    const result = await runLogs({ follow: false });
-    assert.ok(result.error, "expected an error");
-    assert.match(result.error.message, /API key/);
+    return { ...(await runLogs({ pollMs: 1, ...options })), sent };
   } finally {
+    restore();
     if (previous === undefined) delete process.env.HOSTING_API_TOKEN;
     else process.env.HOSTING_API_TOKEN = previous;
   }
+}
+
+test("logs with an API key reads the recent lines over REST", async () => {
+  const r = await withKey({ follow: false, limit: 2, timestamps: true }, () => restPage([1, 2]));
+  assert.equal(r.error, undefined);
+  assert.equal(r.out, "2026-12-22T19:00:01.000Z line 1\n2026-12-22T19:00:02.000Z line 2\n");
+  assert.equal(r.sent[0].path, `/services/${SERVICE}/logs`);
+  assert.deepEqual(r.sent[0].query, { limit: "2" });
+});
+
+test("logs with an API key says when the service is not running", async () => {
+  const r = await withKey({ follow: false }, () => restPage([], { running: false }));
+  assert.match(r.err, /not running/);
+  assert.equal(r.out, "");
+});
+
+test("logs -f with an API key polls after the last line, through a blip, missing nothing", async () => {
+  const { fail } = await import("./rest-stub.mjs");
+  const stop = new AbortController();
+  const r = await withKey({ follow: true, signal: stop.signal }, (q, call) => {
+    if (call === 0) return restPage([1, 2]);
+    if (call === 1) return fail(503, "UNAVAILABLE", "try again");
+    // More than a page was printed: the newest part, then the part before it.
+    if (q.before === stamp(5)) return restPage([3, 4]);
+    if (q.after === stamp(2)) return restPage([5, 6], { hasMore: true });
+    stop.abort();
+    return restPage([]);
+  });
+  assert.equal(r.error, undefined);
+  assert.equal(r.out, [1, 2, 3, 4, 5, 6].map((n) => `line ${n}\n`).join(""));
+  assert.equal(r.sent.at(-1).query.after, stamp(6));
+});
+
+test("logs -f with an API key waits for an app that has not started", async () => {
+  const stop = new AbortController();
+  const r = await withKey({ follow: true, signal: stop.signal }, (_q, call) => {
+    if (call < 3) return restPage([], { running: false });
+    setTimeout(() => stop.abort(), 5);
+    return call === 3 ? restPage([1]) : restPage([]);
+  });
+  assert.equal(r.out, "line 1\n");
+  assert.equal(r.err.match(/not running/g).length, 1, "said once, not on every read");
+});
+
+test("logs -f with a key the API refuses stops with its reason", async () => {
+  const { fail } = await import("./rest-stub.mjs");
+  const r = await withKey({ follow: true }, () => fail(403, "FORBIDDEN", "This key needs the DEPLOYS scope."));
+  assert.match(r.error.message, /DEPLOYS/);
 });

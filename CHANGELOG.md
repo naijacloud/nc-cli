@@ -7,6 +7,14 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- MCP tool `get_service_logs`: what a running service prints, on the local and
+  the hosted server. Agents could only read a deployment's build and startup
+  before. Poll with `after` to watch for new lines.
+- `logs` and `logs -f` work with an `nc_live_` API key (with the Deploys
+  scope). With a key, `-f` asks for new lines every two seconds.
+
 ## [1.17.0] - 2026-12-21
 
 ### Added
