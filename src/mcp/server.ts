@@ -8,6 +8,7 @@
  */
 
 import process from "node:process";
+import { stripVTControlCharacters } from "node:util";
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -82,6 +83,7 @@ import { deployFunction } from "../commands/functions.js";
 import { DOWNGRADE_WARNING } from "../commands/plan.js";
 import { pickSource } from "../commands/services.js";
 import { getServiceRequests } from "../api/requests.js";
+import { getServiceLogs, SERVICE_LOGS_MAX } from "../api/service-logs.js";
 import { appTierOrFree, familyOf, formatMonthly, formatNaira, parseTier, pricesFor, tierLabel } from "../tiers.js";
 
 const SERVER_NAME = "naijacloud";
@@ -444,9 +446,11 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
     {
       title: "Get deployment logs",
       description:
-        "Fetch the build and runtime log lines for one deployment, each with its level " +
-        "(INFO, WARN, ERROR) and stream (STDOUT, STDERR, SYSTEM). Read-only. This is " +
-        "the tool to reach for when a deployment reports FAILED and you need the cause.",
+        "Fetch one deployment's log: its build, and what the app printed while it was " +
+        "starting, each line with its level (INFO, WARN, ERROR) and stream (STDOUT, " +
+        "STDERR, SYSTEM). Read-only. This is the tool to reach for when a deployment " +
+        "reports FAILED and you need the cause. It stops once the app is live: for what " +
+        "a running app prints, use get_service_logs.",
       inputSchema: {
         deploymentId: z.string().min(1).describe("Deployment id to read logs for."),
         limit: z
@@ -471,6 +475,56 @@ export function createServer(options: CreateServerOptions = {}): McpServer {
           totalLines: logs.length,
           returnedLines: selected.length,
           logs: selected,
+        });
+      }),
+  );
+
+  server.registerTool(
+    "get_service_logs",
+    {
+      title: "Get a service's runtime logs",
+      description:
+        "Read what a web service or background worker is printing now, oldest line first, " +
+        "each with the time it was printed. Read-only. Returns the newest lines. To watch " +
+        "for new output, call again with `after` set to the last line's timestamp; to go " +
+        "further back, set `before` to the first line's. Covers the container running now: " +
+        "a new deploy starts a new log. For a failed build or start, use get_deployment_logs.",
+      inputSchema: {
+        serviceId: z.string().min(1).describe("The service's id."),
+        after: z
+          .string()
+          .optional()
+          .describe("Only lines printed after this time, e.g. 2026-12-22T19:15:51.861204518Z."),
+        before: z.string().optional().describe("Only lines printed before this time (same format)."),
+        limit: z.number().int().min(1).max(SERVICE_LOGS_MAX).optional().describe("Default 100."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ serviceId, after, before, limit }) =>
+      await run(async () => {
+        const page = await getServiceLogs(serviceId, { after, before, limit });
+        if (!page.available) {
+          return ok("The logs can't be read right now. Try again in a minute.");
+        }
+        if (!page.running) {
+          return ok(
+            "The service is not running, so there is nothing to read: it has not started yet, " +
+              "is asleep (a Free app wakes on its next visit), or is suspended. If its last " +
+              "deployment failed, get_deployment_logs has the reason.",
+          );
+        }
+        if (page.data.length === 0) {
+          return ok(
+            after || before
+              ? "No lines were printed in that range."
+              : "The service is running and has printed nothing yet.",
+          );
+        }
+        return ok({
+          serviceId,
+          count: page.data.length,
+          olderLinesExist: page.hasMore,
+          logs: page.data.map((l) => ({ timestamp: l.timestamp, line: stripVTControlCharacters(l.line) })),
         });
       }),
   );

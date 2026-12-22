@@ -299,8 +299,8 @@ Logs options
   A web service's runtime output: what the running app prints, live from its
   container. A build's output is \`deployments logs <id>\`. With --follow it
   starts with the recent lines, reconnects on its own if the link drops, and
-  never prints a line twice. Reads your login session, not an nc_live_ API
-  key: the log stream does not accept keys.
+  never prints a line twice. Works with an nc_live_ API key too (it needs the
+  Deploys scope); --follow then asks for new lines every two seconds.
 
 Db options
   --max-rows <n>               Cap rows returned by a query
