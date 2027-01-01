@@ -25,6 +25,7 @@ const OPS = {
   "POST /v1/auth/login": "Login",
   "POST /v1/auth/two-factor": "VerifyTwoFactorSignIn",
   "GET /v1/me": "CurrentUser",
+  "POST /cli/login/exchange": "Exchange",
 };
 
 /** An error answer in the `/v1` envelope. */
@@ -87,10 +88,11 @@ test("a two-factor account trades the pending token and --code for the session",
     },
   });
   await auth.login({ email: "ada@kudipay.ng", password: "pw", code: " 123456 " });
-  assert.deepEqual(calls.map((c) => c.op), ["Login", "VerifyTwoFactorSignIn", "CurrentUser"]);
+  assert.deepEqual(calls.map((c) => c.op), ["Login", "VerifyTwoFactorSignIn", "Exchange", "CurrentUser"]);
   assert.equal(stored().accessToken, "session-2fa");
   // The session is validated with the token that came from the code step.
   assert.equal(calls[2].authorization, "Bearer session-2fa");
+  assert.equal(calls[3].authorization, "Bearer session-2fa");
 });
 
 test("a wrong --code saves nothing and says why", async () => {
@@ -126,12 +128,13 @@ test("without --code and without a terminal, it says how to pass the code", asyn
   assert.deepEqual(calls.map((c) => c.op), ["Login"]);
 });
 
+// `Exchange` answers 404 here, as an API without it does: the session is kept.
 test("an account without two-factor logs in as before", async () => {
   stub({
     Login: { accessToken: "session-plain", user: { id: "u1", email: "ada@kudipay.ng" }, twoFactor: null },
   });
   await auth.login({ email: "ada@kudipay.ng", password: "pw" });
-  assert.deepEqual(calls.map((c) => c.op), ["Login", "CurrentUser"]);
+  assert.deepEqual(calls.map((c) => c.op), ["Login", "Exchange", "CurrentUser"]);
   assert.equal(stored().accessToken, "session-plain");
 });
 
@@ -154,10 +157,13 @@ test("password logins send the same device id every time, across logout", async 
         { headers: { "x-device-id": init.headers["x-device-id"] } },
       );
     }
+    if (new URL(String(input)).pathname === "/cli/login/exchange") {
+      return Response.json({ accessToken: "nc_cli_1" });
+    }
     return Response.json({ id: "u1", email: "a@b.c", status: "ACTIVE" });
   };
   await auth.login({ email: "a@b.c", password: "pw" });
-  auth.logout();
+  await auth.logout();
   await auth.login({ email: "a@b.c", password: "pw" });
   assert.equal(devices.length, 2);
   assert.match(devices[0], /^[0-9a-f]{64}$/);

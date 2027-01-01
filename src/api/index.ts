@@ -6,6 +6,7 @@
 export * from "./transport.js";
 export * from "./types.js";
 export * from "./account.js";
+export * from "./cli-login.js";
 export * from "./projects.js";
 export * from "./environments.js";
 export * from "./database.js";

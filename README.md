@@ -184,9 +184,13 @@ node build/cli.js --help
 naijacloud login
 ```
 
-You are prompted for your NaijaCloud email and password (the password is not echoed). The `login` mutation exchanges them for a session token, which expires after a few days. Your password is never written to disk; only the returned token is.
+Your browser opens on NaijaCloud. Sign in there however you normally do (password, Google or GitHub), check that the page shows the same code as your terminal, and click **Approve**. On a server with no browser, open the printed link on any device; `--no-browser` only prints it.
 
-If your account has **two-factor authentication** on, you are then asked for the 6-digit code from your authenticator app (or one of your recovery codes). In a script, pass it with `--code <code>`. API keys and `--token` never need a code: two-factor protects signing in, and a key is not a sign-in.
+You stay logged in for as long as you use the CLI. A login that is not used for 30 days ends, and so does every login when you change your password or sign out everywhere. Each computer is listed in **Settings → Your account**, where you can sign it out on its own.
+
+To type your password in the terminal instead, run `naijacloud login --email you@example.com`. Your password is not echoed and never written to disk.
+
+If your account has **two-factor authentication** on, a password login then asks you for the 6-digit code from your authenticator app (or one of your recovery codes). In a script, pass it with `--code <code>`. API keys and `--token` never need a code: two-factor protects signing in, and a key is not a sign-in.
 
 The token is validated immediately against the API, and **nothing is saved if validation fails**. On success it is written to `~/.naijacloud/config.json` with mode `0600` (owner read/write only), inside a `0700` directory.
 
@@ -205,18 +209,18 @@ naijacloud login --token "$NAIJACLOUD_API_KEY"     # validate and store it
 HOSTING_API_TOKEN="$NAIJACLOUD_API_KEY" naijacloud deploy --yes   # or per command
 ```
 
-An API key does not expire after a few days the way a session does, and it can
-be revoked on its own. `login --email you@example.com --password "$NC_PASSWORD"`
+An API key belongs to the workspace rather than to you, and keeps working until
+it is revoked or reaches the expiry date you chose. `login --email you@example.com --password "$NC_PASSWORD"`
 also works, but it puts the password in your shell history and the process table.
 
 Check and clear:
 
 ```bash
 naijacloud whoami    # prints the account, or "Not logged in..." and exits 1
-naijacloud logout    # deletes ~/.naijacloud/config.json (friendly no-op if absent)
+naijacloud logout    # ends this computer's login and deletes it (friendly no-op if absent)
 ```
 
-`logout` only deletes the file: the token stays valid until it expires (7 days for a password login) or, for an API key, until you revoke it. The API's own logout signs out every device, so the CLI does not call it.
+`logout` ends this computer's login on NaijaCloud as well as deleting the file. Your browser and other computers stay signed in. An API key saved with `--token` keeps working until you revoke it.
 
 ### Configuration
 

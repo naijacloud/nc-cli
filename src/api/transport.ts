@@ -202,6 +202,8 @@ export interface ExecuteOptions {
    * retry after a dropped connection cannot do it twice.
    */
   idempotencyKey?: string;
+  /** Call `<base><path>` rather than `<base>/v1<path>` (the CLI's own login). */
+  root?: boolean;
 }
 
 /** The device id the API issued, from its header or (older APIs) its cookie. */
@@ -242,9 +244,11 @@ function withRequestId(message: string, requestId: string | undefined): string {
   return requestId ? `${message} (request id: ${requestId})` : message;
 }
 
-/** Builds `<base>/v1<path>?<query>`. */
-function urlFor(path: string, query: ExecuteOptions["query"]): string {
-  const url = new URL(`${apiV1Url()}${path}`);
+/** Builds `<base>/v1<path>?<query>`, or `<base><path>` for a `root` call. */
+function urlFor(path: string, query: ExecuteOptions["query"], root = false): string {
+  // Always through apiV1Url, which refuses a base no credential may go to.
+  const v1 = apiV1Url();
+  const url = new URL(`${root ? v1.slice(0, -V1_PATH.length) : v1}${path}`);
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
@@ -281,7 +285,7 @@ export async function execute<T>(
   token?: string,
   options: ExecuteOptions = {},
 ): Promise<T> {
-  const url = urlFor(path, options.query);
+  const url = urlFor(path, options.query, options.root);
   const headers: Record<string, string> = {
     accept: "application/json",
     "user-agent": `naijacloud-cli/${CLIENT_VERSION}`,

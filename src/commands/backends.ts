@@ -9,7 +9,6 @@
  * because backend names are only unique inside a project.
  */
 
-import { spawn } from "node:child_process";
 import process from "node:process";
 
 import {
@@ -27,6 +26,7 @@ import type { Backend, BackendTemplate, ServiceTier } from "../api/index.js";
 import { select } from "../interactive.js";
 import { formatWhen, printDetail, printJson, printTable } from "../output.js";
 import type { Column } from "../output.js";
+import { launchBrowser } from "../browser.js";
 import { programName } from "../program-name.js";
 import { isInteractive, promptYesNo, requireTty, write } from "../terminal.js";
 import { parseTier, tierChoices, tierLabel } from "../tiers.js";
@@ -219,20 +219,7 @@ export async function backendKeys(
 /** Opens `url` in the default browser; false when there is none to open. */
 function openInBrowser(url: string): boolean {
   if (process.stdout.isTTY !== true || process.env["CI"]) return false;
-  const [command, args] =
-    process.platform === "darwin"
-      ? ["open", [url]]
-      : process.platform === "win32"
-        ? ["cmd", ["/c", "start", "", url]]
-        : ["xdg-open", [url]];
-  try {
-    const child = spawn(command as string, args as string[], { stdio: "ignore", detached: true });
-    child.on("error", () => {});
-    child.unref();
-    return true;
-  } catch {
-    return false;
-  }
+  return launchBrowser(url);
 }
 
 export async function backendOpen(
