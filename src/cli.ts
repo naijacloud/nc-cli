@@ -38,7 +38,7 @@ const GROUPS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, st
     "Auth",
     [
       ["login [options]", "Authenticate and store credentials (mode 0600)"],
-      ["logout", "Delete stored credentials"],
+      ["logout", "End this computer's login"],
       ["whoami", "Show the authenticated account"],
     ],
   ],
@@ -483,7 +483,8 @@ Enterprise options
   or a cap it changes it; \`buckets edge <bucket> purge\` clears its cache.
 
 Login options
-  --email <email>              Email, instead of being prompted
+  --no-browser                 Print the login link without opening a browser
+  --email <email>              Log in with a password instead of the browser
   --password <password>        Password, instead of being prompted
   --token <token>              Store a token or an nc_live_ API key (CI)
   --code <code>                Two-factor code (or a recovery code), instead of
@@ -593,18 +594,23 @@ interface CommandSpec {
 
 const COMMANDS: Record<string, CommandSpec> = {
   login: {
+    booleans: ["no-browser"],
     values: ["email", "password", "token", "code"],
     maxPositionals: 0,
     synopsis:
-      "login [--email <email> --password <password> [--code <code>]] | [--token <token>]\n\n" +
-      "  Prompts for email and password in a terminal. On an account with two-factor\n" +
-      "  authentication on it also asks for the code, or takes it from --code.",
+      "login [--no-browser] | [--email <email> [--password <password>] [--code <code>]]\n" +
+      "      | [--token <token>]\n\n" +
+      "  Opens NaijaCloud in your browser to approve the login, however you sign in\n" +
+      "  there (password, Google or GitHub). On a server, open the printed link on any\n" +
+      "  device. With --email it asks for your password here instead. You stay logged\n" +
+      "  in until you log out, or do not use the CLI for 30 days.",
     sections: ["Login options"],
   },
   logout: {
     maxPositionals: 0,
     synopsis:
-      "logout\n\n  Deletes the stored credentials. The token itself stays valid until it expires.",
+      "logout\n\n  Ends this computer's login and deletes it. Your browser and other computers\n" +
+      "  stay signed in.",
   },
   whoami: { booleans: ["json"], maxPositionals: 0, synopsis: "whoami [--json]" },
   init: {
@@ -1131,13 +1137,14 @@ async function main(): Promise<void> {
       if (code) options.code = code;
       if (password) options.password = password;
       if (token !== undefined) options.token = token;
+      if (flags.has("no-browser")) options.noBrowser = true;
 
       await login(options);
       return;
     }
 
     case "logout":
-      logout();
+      await logout();
       return;
 
     case "whoami": {

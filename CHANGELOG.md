@@ -7,6 +7,21 @@ are described by their GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- `login` opens NaijaCloud in your browser to approve the login, so accounts
+  that sign in with Google or GitHub can use the CLI. On a server, open the
+  printed link on any device; `--no-browser` only prints it. `--email` still
+  logs in with a password, and `--token` with an API key.
+
+### Changed
+
+- A login no longer ends after 7 days. It lasts for as long as you use it, and
+  ends after 30 days without use. Logins are listed in Settings → Your account,
+  where each can be signed out on its own.
+- `logout` ends the login on NaijaCloud instead of only deleting the file. Other
+  computers and your browser stay signed in.
+
 ## [1.18.0] - 2026-12-22
 
 ### Added

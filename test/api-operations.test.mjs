@@ -63,6 +63,10 @@ async function captureRequests() {
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input));
     const method = (init.method ?? "GET").toUpperCase();
+    // The CLI's own login is served beside /v1 and is not in its contract.
+    if (/^\/cli\/login\/(start|poll|exchange|end)$/.test(url.pathname)) {
+      return Response.json({ error: { code: "BAD_REQUEST", message: "stubbed" } }, { status: 400 });
+    }
     const route = url.pathname.replace(/^\/v1/, "");
     const key = `${method} ${route}`;
     if (!sent.has(key)) sent.set(key, new Set());

@@ -6,15 +6,22 @@
  * is written, and reporting where the token in play came from.
  */
 
+import { hostname } from "node:os";
 import process from "node:process";
 
 import {
+  DEFAULT_API_BASE_URL,
   NaijaCloudError,
   NotLoggedInError,
   apiBaseUrl,
+  endCliLogin,
+  exchangeForCliLogin,
   getCurrentUser,
+  isCliToken,
   loginWithPassword,
+  pollCliLogin,
   requestToken,
+  startCliLogin,
   verifyTwoFactorSignIn,
 } from "../api/index.js";
 import type { User } from "../api/index.js";
@@ -22,11 +29,14 @@ import {
   CONFIG_FILE,
   TOKEN_ENV_VAR,
   deleteStoredCredentials,
+  readStoredCredentials,
   writeStoredCredentials,
 } from "../auth/credentials.js";
+import type { StoredCredentials } from "../auth/credentials.js";
+import { hasLocalBrowser, launchBrowser } from "../browser.js";
 import { printJson } from "../output.js";
 import { programName } from "../program-name.js";
-import { promptLine, requireTty, write } from "../terminal.js";
+import { isInteractive, promptLine, requireTty, write } from "../terminal.js";
 
 /* -------------------------------------------------------------------------- */
 /* Commands                                                                   */
@@ -42,6 +52,8 @@ export interface LoginOptions {
    * an account with two-factor on. Prompted for in a terminal otherwise.
    */
   code?: string;
+  /** Print the login link without opening a browser. */
+  noBrowser?: boolean;
 }
 
 /** Wrong codes the interactive prompt allows before giving up. */
@@ -50,10 +62,10 @@ const CODE_TRIES = 3;
 /**
  * Authenticates and stores the resulting access token.
  *
- * Prompts for email + password by default, which the `login` mutation exchanges
- * for a short-lived session token. `--token` stores a credential already in
- * hand — in CI that is a workspace API key (`nc_live_…`, from Settings → API
- * keys), which the API accepts as a bearer token like a session.
+ * By default the login is approved in the browser, where the person signs in
+ * however they normally do (password, Google or GitHub). --email or --password
+ * signs in here instead. `--token` stores a credential already in hand — in CI
+ * that is a workspace API key (`nc_live_…`, from Settings → API keys).
  */
 export async function login(options: LoginOptions = {}): Promise<void> {
   const base = apiBaseUrl();
@@ -67,29 +79,11 @@ export async function login(options: LoginOptions = {}): Promise<void> {
     }
     write(`Validating token against ${base} ...\n`);
   } else {
-    if (options.email === undefined || options.password === undefined) {
-      requireTty("Interactive login", [
-        `${programName()} login --email you@example.com --password '<password>'`,
-        `${programName()} login --token '<access-token>'`,
-      ]);
-    }
-
-    const email = options.email ?? (await promptLine("NaijaCloud email: "));
-    const password =
-      options.password ?? (await promptLine("Password (hidden): ", { hidden: true }));
-
-    if (!email.trim()) throw new Error("Email is required.");
-    if (!password) throw new Error("Password is required.");
-
-    write(`Signing in to ${base} ...\n`);
-    const payload = await loginWithPassword(email.trim(), password);
-    if (payload.twoFactor) {
-      accessToken = await answerTwoFactor(payload.twoFactor.pendingToken, options.code);
-    } else if (payload.accessToken) {
-      accessToken = payload.accessToken;
-    } else {
-      throw new Error("Login did not return a session. Try again.");
-    }
+    const withPassword =
+      options.email !== undefined || options.password !== undefined || options.code !== undefined;
+    accessToken = withPassword
+      ? await passwordLogin(options)
+      : ((await browserLogin(base, options)) ?? (await passwordLogin(options)));
   }
 
   // Validate immediately against `me` — nothing is written if this fails.
@@ -102,12 +96,13 @@ export async function login(options: LoginOptions = {}): Promise<void> {
     if (options.token !== undefined && error instanceof NotLoggedInError) {
       throw new Error(
         "NaijaCloud did not accept the token passed to --token: it is wrong, revoked or expired. " +
-          "Nothing was saved. Create a new API key in Settings → API keys, or log in with your email and password.",
+          "Nothing was saved. Create a new API key in Settings → API keys, or run login without --token.",
       );
     }
     throw error;
   }
 
+  const replaced = previousCredentials();
   writeStoredCredentials({
     accessToken,
     user: { id: user.id, email: user.email, name: displayName(user) },
@@ -117,6 +112,147 @@ export async function login(options: LoginOptions = {}): Promise<void> {
 
   process.stdout.write(`Logged in as ${user.email}\n`);
   write(`Token saved to ${CONFIG_FILE} (mode 0600).\n`);
+
+  // The login this one replaces would otherwise stay listed in Settings with
+  // nothing left that uses it.
+  if (
+    replaced &&
+    isCliToken(replaced.accessToken) &&
+    replaced.accessToken !== accessToken &&
+    isForThisApi(replaced)
+  ) {
+    await endCliLogin(replaced.accessToken).catch(() => undefined);
+  }
+}
+
+/** The saved login, or null when there is none or the file is damaged. */
+function previousCredentials(): StoredCredentials | null {
+  try {
+    return readStoredCredentials();
+  } catch {
+    return null;
+  }
+}
+
+/** A saved token is only ever sent to the API it was issued by (TGL-1174). */
+function isForThisApi(saved: StoredCredentials): boolean {
+  try {
+    const issuedFor = saved.apiBaseUrl?.trim() || DEFAULT_API_BASE_URL;
+    return new URL(issuedFor).origin === new URL(apiBaseUrl()).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** What this computer is called in Settings. */
+function deviceName(): string {
+  return hostname().replace(/\.local$/i, "") || "A command line";
+}
+
+/** Whether `error` is the API not having the browser login yet. */
+function notSupported(error: unknown): boolean {
+  return error instanceof NaijaCloudError && error.code === "API_MISMATCH";
+}
+
+/** Whether asking again may work: no answer, a busy API, or a fault there. */
+function isPassing(error: unknown): boolean {
+  if (!(error instanceof NaijaCloudError)) return false;
+  return error.statusCode === undefined
+    ? error.code === undefined
+    : error.statusCode === 429 || error.statusCode >= 500 || error.code === "CONNECTION_DROPPED";
+}
+
+/**
+ * Login by approving it in the browser. Needs no terminal to type in, so it
+ * also works for an agent, or over SSH by opening the link on another device.
+ * Null when this API does not offer it and the password way can be used.
+ */
+async function browserLogin(base: string, options: LoginOptions): Promise<string | null> {
+  const program = programName();
+  if (process.env["CI"]) {
+    throw new Error(
+      "Logging in needs someone to approve it in a browser, which CI does not have. " +
+        "Use a workspace API key from Settings → API keys instead:\n" +
+        `  ${program} login --token '<nc_live_ API key>'\n` +
+        `  or set ${TOKEN_ENV_VAR} to the key`,
+    );
+  }
+
+  let started: Awaited<ReturnType<typeof startCliLogin>>;
+  try {
+    started = await startCliLogin(deviceName());
+  } catch (error) {
+    if (notSupported(error) && isInteractive()) return null;
+    throw error;
+  }
+
+  const link = new URL(started.verificationUrl);
+  if (link.protocol !== "https:" && link.protocol !== "http:") {
+    throw new Error("NaijaCloud answered with a login link that is not a web address. Try again.");
+  }
+  write(
+    `Log in to ${base}\n\n` +
+      `  Open:  ${link.href}\n` +
+      `  Code:  ${started.userCode}\n\n` +
+      "Check that the page shows the same code, then approve.\n",
+  );
+  if (!options.noBrowser && hasLocalBrowser()) launchBrowser(link.href);
+  write("Waiting for you to approve it in the browser ...\n");
+
+  const deadline = Date.now() + started.expiresIn * 1_000;
+  const pause = Math.max(1, started.interval) * 1_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    let answer: Awaited<ReturnType<typeof pollCliLogin>>;
+    try {
+      answer = await pollCliLogin(started.deviceCode);
+    } catch (error) {
+      if (isPassing(error)) continue;
+      throw error;
+    }
+    if (answer.status === "APPROVED") return answer.accessToken;
+    if (answer.status === "DENIED") {
+      throw new Error("The login was not approved in the browser. Nothing was saved.");
+    }
+    if (answer.status === "EXPIRED") break;
+  }
+  throw new Error(`The login link expired before it was approved. Run '${program} login' again.`);
+}
+
+/** Login with an email and password typed or passed here. */
+async function passwordLogin(options: LoginOptions): Promise<string> {
+  if (options.email === undefined || options.password === undefined) {
+    requireTty("Logging in with a password", [
+      `${programName()} login --email you@example.com --password '<password>'`,
+      `${programName()} login --token '<access-token>'`,
+    ]);
+  }
+
+  const email = options.email ?? (await promptLine("NaijaCloud email: "));
+  const password =
+    options.password ?? (await promptLine("Password (hidden): ", { hidden: true }));
+
+  if (!email.trim()) throw new Error("Email is required.");
+  if (!password) throw new Error("Password is required.");
+
+  write(`Signing in to ${apiBaseUrl()} ...\n`);
+  const payload = await loginWithPassword(email.trim(), password);
+  let session: string;
+  if (payload.twoFactor) {
+    session = await answerTwoFactor(payload.twoFactor.pendingToken, options.code);
+  } else if (payload.accessToken) {
+    session = payload.accessToken;
+  } else {
+    throw new Error("Login did not return a session. Try again.");
+  }
+
+  try {
+    return await exchangeForCliLogin(session, deviceName());
+  } catch (error) {
+    // An API without it: the session works, for as long as sessions last.
+    if (notSupported(error)) return session;
+    throw error;
+  }
 }
 
 /**
@@ -160,17 +296,14 @@ async function answerTwoFactor(pendingToken: string, given?: string): Promise<st
   }
 }
 
-export function logout(): void {
+export async function logout(): Promise<void> {
+  const saved = previousCredentials();
   const existed = deleteStoredCredentials();
-  if (existed) {
-    process.stdout.write(`Logged out. Removed ${CONFIG_FILE}\n`);
-    // The CLI does not call the API's logout: that signs out every device.
-    write(
-      "The token itself stays valid until it expires (7 days for a password login; " +
-        "an API key until it is revoked in Settings → API keys).\n",
-    );
-  } else {
+  if (!existed) {
     process.stdout.write("Not logged in — nothing to remove.\n");
+  } else {
+    process.stdout.write(`Logged out. Removed ${CONFIG_FILE}\n`);
+    if (saved) await endSavedLogin(saved);
   }
 
   if (process.env[TOKEN_ENV_VAR]) {
@@ -178,6 +311,26 @@ export function logout(): void {
       `Note: ${TOKEN_ENV_VAR} is still set in this environment and will keep ` +
         "taking precedence over the credential file.\n",
     );
+  }
+}
+
+/** Ends the login on NaijaCloud too, so a copy of the file is worth nothing. */
+async function endSavedLogin(saved: StoredCredentials): Promise<void> {
+  if (/^nc_(live|test)_/.test(saved.accessToken)) {
+    write("The API key itself keeps working until you revoke it in Settings → API keys.\n");
+    return;
+  }
+  const byHand =
+    "It was removed from this computer, but could not be ended on NaijaCloud. " +
+    "To end it there, sign it out in Settings → Your account.\n";
+  if (!isForThisApi(saved)) {
+    write(byHand);
+    return;
+  }
+  try {
+    await endCliLogin(saved.accessToken);
+  } catch {
+    write(byHand);
   }
 }
 
